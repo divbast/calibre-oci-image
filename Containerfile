@@ -148,7 +148,7 @@ RUN apt-get update; \
         libasyncns0=0.8-6+deb13u0+dhi0 \
         libblkid1=2.41.5-0+deb13u1+dhi3 \
         libbrotli1=1.1.0-2+deb13u1+dhi2 \
-        libc-bin=2.41-12+deb13u5+dhi0 \
+        libc-bin=2.41-12+deb13u5+dhi1 \
         libcap2=1:2.75-10+deb13u1+dhi1 \
         libdbus-1-3=1.16.2-2+deb13u0+dhi1 \
         libdeflate0=1.23-2+deb13u0+dhi0 \
