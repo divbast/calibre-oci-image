@@ -228,6 +228,22 @@ func ChooseFiles(ctx context.Context, c *PyPI, p Pinned) (Locked, error) {
 	return Locked{}, fmt.Errorf("%s %s has neither a pure wheel nor a source release on PyPI", p.Name, p.Version)
 }
 
+// olderCPython reports whether t, a CPython 3 interpreter tag, is cp or
+// names an older minor than cp does, which a stable-ABI wheel built for t
+// runs on.
+func olderCPython(t, cp string) bool {
+	tm, ok := strings.CutPrefix(t, "cp3")
+	if !ok {
+		return false
+	}
+	have, err := strconv.Atoi(tm)
+	if err != nil {
+		return false
+	}
+	want, err := strconv.Atoi(strings.TrimPrefix(cp, "cp3"))
+	return err == nil && have <= want
+}
+
 func btoi(b bool) int {
 	if b {
 		return 1
@@ -244,15 +260,27 @@ var (
 
 var manylinux = regexp.MustCompile(`^manylinux(?:_2_(\d+)|(1|2010|2014))_(x86_64|aarch64)$`)
 
-// glibcWheel reports the architecture of f, a Linux glibc wheel any
-// CPython 3.15 on the image's glibc installs, or "" for any other file.
-func glibcWheel(f File) string {
+// cpythonTag is CPython major.minor's interpreter tag, as wheels name it:
+// cp315 for 3.15.
+func cpythonTag(python string) (string, error) {
+	major, minor, ok := strings.Cut(python, ".")
+	if !ok || major != "3" || minor == "" || strings.Trim(minor, "0123456789") != "" {
+		return "", fmt.Errorf("the image's Python is %q, not 3.<minor>", python)
+	}
+	return "cp3" + minor, nil
+}
+
+// glibcWheel reports the architecture of f, a Linux glibc wheel that
+// CPython cp, as cpythonTag names it, installs on the image's glibc, or ""
+// for any other file: a wheel for any Python 3, one for cp itself, or a
+// stable-ABI one for cp or an older CPython 3.
+func glibcWheel(f File, cp string) string {
 	py, abi, plat, ok := wheelTags(f.Name)
 	if !ok || !f.Wheel {
 		return ""
 	}
 	if !slices.ContainsFunc(py, func(t string) bool {
-		return t == "py3" || t == "cp315" || (strings.HasPrefix(t, "cp3") && slices.Contains(abi, "abi3"))
+		return t == "py3" || t == cp || (slices.Contains(abi, "abi3") && olderCPython(t, cp))
 	}) {
 		return ""
 	}
@@ -273,12 +301,13 @@ func glibcWheel(f File) string {
 }
 
 // ChooseBuildFiles picks the files of p's release a build stage installs:
-// its pure wheel when it has one, and else every Linux glibc wheel for
-// each architecture the image builds for, so the lock lets pip take
+// its pure wheel when it has one, and else every Linux glibc wheel of the
+// image's python, major.minor, for each architecture the image builds
+// for, so the lock lets pip take
 // whichever it prefers there. A build backend never ships, so a binary
 // wheel of one, such as maturin's, which has no pure wheel, is a build
 // tool, as the compilers are.
-func ChooseBuildFiles(ctx context.Context, c *PyPI, p Pinned) (Locked, error) {
+func ChooseBuildFiles(ctx context.Context, c *PyPI, p Pinned, python string) (Locked, error) {
 	files, requires, err := c.files(ctx, p.Name, p.Version)
 	if err != nil {
 		return Locked{}, fmt.Errorf("%s %s: %w", p.Name, p.Version, err)
@@ -292,10 +321,14 @@ func ChooseBuildFiles(ctx context.Context, c *PyPI, p Pinned) (Locked, error) {
 		l.Files = []File{files[i]}
 		return l, nil
 	}
+	cp, err := cpythonTag(python)
+	if err != nil {
+		return Locked{}, err
+	}
 	for _, arch := range arches {
 		var found []File
 		for _, f := range files {
-			if glibcWheel(f) == arch {
+			if glibcWheel(f, cp) == arch {
 				found = append(found, f)
 			}
 		}

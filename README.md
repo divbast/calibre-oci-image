@@ -993,7 +993,9 @@ gh variable set CALIBRE_AUTOMERGE --body disabled
 - `go run ./cmd/divbast-pins` writes `python/requirements.lock`,
   `python/build.lock`, `python/files.txt` and
   `python/renovate-bounds.json` from the pins, after a change
-  to `python/pins.txt` or to the Containerfile's pins. It fills in a
+  to `python/pins. It also sets `ty.toml`'s `python-version` to the Containerfile's
+  Python. Renovate runs it in each pull request that moves a pin of
+  `python/pins.txt` or the DHI Python.txt` or to the Containerfile's pins. It fills in a
   checksum only when it is empty, and writes `IMAGE_PAIR`: after moving
   `CALIBRE_VERSION`, `CALIBRE_WEB_COMMIT`, Ghostscript's version and tag,
   by hand, empty its checksums, then run it.

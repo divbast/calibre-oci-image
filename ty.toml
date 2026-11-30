@@ -2,7 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 # ty, for the Python layer's own code, checked against the Python the
-# runtime image runs, with every warning an error.
+# runtime image runs, with every warning an error. go run ./cmd/divbast-pins
+# sets python-version to the Containerfile's Python, and -check holds it there.
 [environment]
 python-version = "3.15"
 
