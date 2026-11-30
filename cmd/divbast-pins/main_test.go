@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/divbast/calibre-oci-image/internal/pins"
@@ -116,6 +117,17 @@ func (r redirect) RoundTrip(req *http.Request) (*http.Response, error) {
 // returns the sources and the server's URL.
 func servers(t *testing.T, yanked ...string) (src pins.Sources, base string) {
 	t.Helper()
+	src, base, _ = serversCounting(t, yanked...)
+	return src, base
+}
+
+// serversCounting is servers, and also returns how many requests the
+// server answered 404, for what it does not serve: a test that the tool
+// refuses before it fetches such a file counts them, rather than read
+// its error, which names the server's URL and port.
+func serversCounting(t *testing.T, yanked ...string) (src pins.Sources, base string, notFound *atomic.Int64) {
+	t.Helper()
+	notFound = new(atomic.Int64)
 	release := func(files ...string) []map[string]any {
 		out := make([]map[string]any, 0, len(files))
 		for _, f := range files {
@@ -155,6 +167,7 @@ func servers(t *testing.T, yanked ...string) (src pins.Sources, base string) {
 					return
 				}
 			}
+			notFound.Add(1)
 			http.NotFound(w, r)
 		case r.URL.Path == upstreamPath:
 			_, _ = w.Write([]byte(requirements))
@@ -165,6 +178,7 @@ func servers(t *testing.T, yanked ...string) (src pins.Sources, base string) {
 		case pypi[r.URL.Path] != nil:
 			_ = json.NewEncoder(w).Encode(map[string]any{"urls": pypi[r.URL.Path], "info": map[string]any{"requires_dist": requires[r.URL.Path]}})
 		default:
+			notFound.Add(1)
 			http.NotFound(w, r)
 		}
 	}))
@@ -174,7 +188,7 @@ func servers(t *testing.T, yanked ...string) (src pins.Sources, base string) {
 		t.Fatal(err)
 	}
 	c := &http.Client{Transport: redirect{to: u, next: srv.Client().Transport}}
-	return pins.Sources{PyPI: &pins.PyPI{Base: srv.URL, Client: c}, Client: c}, srv.URL
+	return pins.Sources{PyPI: &pins.PyPI{Base: srv.URL, Client: c}, Client: c}, srv.URL, notFound
 }
 
 // repo writes a repository holding the Containerfile, pins.txt, and
@@ -393,15 +407,27 @@ func TestIncludedRequirementsTwoFiles(t *testing.T) {
 		t.Errorf("-check when current = %d, %q (stderr %q); want 0 and nothing", code, out, errs)
 	}
 
-	for _, tt := range []struct{ name, in, want string }{
-		{"another-commit", line("requirements.txt") + "-r " + base + "/owner/app/" + otherCommit + "/more.txt\n", "one commit"},
-		{"conflicting-specifiers", line("requirements.txt") + line("conflict.txt"), "six"},
+	for _, tt := range []struct {
+		name string
+		in   func(base string) string
+		want string
+	}{
+		{"another-commit", func(base string) string {
+			return "-r " + base + "/owner/app/${CALIBRE_WEB_COMMIT}/requirements.txt\n-r " + base + "/owner/app/" + otherCommit + "/more.txt\n"
+		}, "one commit"},
+		{"conflicting-specifiers", func(base string) string {
+			return "-r " + base + "/owner/app/${CALIBRE_WEB_COMMIT}/requirements.txt\n-r " + base + "/owner/app/${CALIBRE_WEB_COMMIT}/conflict.txt\n"
+		}, "six"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			dir := repo(t, tt.in)
-			if code, _, errs := runIn(t, src, dir); code != 1 || !strings.Contains(errs, tt.want) || strings.Contains(errs, "404") {
-				t.Errorf("generate = %d, stderr %q; want 1, naming %q, and no 404", code, errs, tt.want)
+			src, base, notFound := serversCounting(t)
+			dir := repo(t, tt.in(base))
+			if code, _, errs := runIn(t, src, dir); code != 1 || !strings.Contains(errs, tt.want) {
+				t.Errorf("generate = %d, stderr %q; want 1, naming %q", code, errs, tt.want)
+			}
+			if n := notFound.Load(); n != 0 {
+				t.Errorf("the server answered %d request(s) 404; want the tool to refuse before it asks for what is not served", n)
 			}
 			if _, err := os.Stat(filepath.Join(dir, "python", "requirements.lock")); err == nil {
 				t.Error("a lock was written")
