@@ -179,7 +179,7 @@ RUN apt-get update; \
         libopus0=1.5.2-2+deb13u0+dhi0 \
         libpcre2-8-0=10.46-1~deb13u3+dhi0 \
         libpng16-16t64=1.6.48-1+deb13u6+dhi0 \
-        libpulse0=17.0+dfsg1-2+dhi0 \
+        libpulse0=17.0+dfsg1-2+deb13u0+dhi0 \
         libsasl2-2=2.1.28+dfsg1-9+deb13u0+dhi2 \
         libsasl2-modules-db=2.1.28+dfsg1-9+deb13u0+dhi2 \
         libselinux1=3.8.1-1+deb13u0+dhi2 \
