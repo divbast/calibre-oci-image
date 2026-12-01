@@ -382,7 +382,8 @@ or read in upstream's source where the line says so:
 - 485 ELF files on arm64, and 493 on amd64, find every library they need;
   the 19 named in `libcheck` are left out. 72 DHI packages are added, the
   same on both arches; `status.d` holds 113 entries, 41 of them the
-  base's, and grype lists them as `pkg:deb` components
+  base's, plus a `.md5sums` beside each of the 72 unpacked debs, and
+  grype lists the entries as `pkg:deb` components
 
 ### The rules the build keeps
 
@@ -426,8 +427,15 @@ or read in upstream's source where the line says so:
 - **The runtime packages are unpacked, not installed.** Each `.deb` is
   `dpkg-deb -x`'d into the image, with its control file, from
   `dpkg-deb -f`, as `/var/lib/dpkg/status.d/<name>`, byte for byte DHI's
-  own format. A package the runtime already ships fails the build, and so
-  does any unmet dependency that `apt-get check` finds, but
+  own format, and its `md5sums`, from `dpkg-deb -e`, byte for byte beside
+  it as `status.d/<name>.md5sums`; the build fails unless every package
+  that has one ships it. syft reads which package owns a file from there
+  alone: without it, a library whose ELF note names its source package
+  (libsystemd0's and libudev1's name `systemd`) reads as a second package,
+  `pkg:deb/Debian/systemd`, that grype does not drop. Whatever counts or
+  reads the entries skips `*.md5sums`. A package the runtime already
+  ships fails the build, and so does any unmet dependency that
+  `apt-get check` finds, but
   `libegl1 → libegl-mesa0` and `libglx0 → libglx-mesa0`. No maintainer
   script runs
 - **`libcheck` proves the tree before it ships.** In a chroot of the

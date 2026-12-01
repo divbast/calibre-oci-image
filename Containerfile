@@ -111,19 +111,24 @@ EOF
 # pinned .deb, unpacked into /out, which the image takes as it is. A
 # runtime has no dpkg to install them, so each package's control file goes
 # to /var/lib/dpkg/status.d/<name>, as DHI lists the runtime's own
-# packages there, and the scanners read it. The list is the packages the
-# bundle and the tools link, and every package those depend on, as apt
-# resolved them against the runtime's packages: libglvnd's libOpenGL,
-# libEGL and libGLX, the X11 client libraries, NSS and NSPR, ALSA's
-# library and libudev, which QtWebEngine links, PCRE2 and libmount, which
-# the bundle's GLib links, fontconfig and a font, libmagic, OpenLDAP's
-# library, libxml2 and libxslt, the image libraries, and libdrm, which the
-# bundle's FFmpeg links; the libraries Qt's Wayland, sound and speech
-# plugins and FFmpeg's device library link, so that they find them too:
-# PulseAudio's client, flite, Wayland's cursor and EGL libraries, and X11's
-# RandR, shape, shared-memory and XFixes; and glibc's libc-bin, for
-# its C.UTF-8 locale, which Qt needs to read and write names that are not
-# ASCII.
+# packages there, and the scanners read it. Each package's md5sums, the
+# list of its files from its own control archive, goes beside it, byte for
+# byte, as status.d/<name>.md5sums, where the scanners read which package
+# owns a file: without it, a library whose ELF note names its source
+# package, such as libsystemd0's, reads as a second package of its own.
+# The build fails unless every package that has an md5sums ships it. The
+# list is the packages the bundle and the tools link, and every package
+# those depend on, as apt resolved them against the runtime's packages:
+# libglvnd's libOpenGL, libEGL and libGLX, the X11 client libraries, NSS
+# and NSPR, ALSA's library and libudev, which QtWebEngine links, PCRE2 and
+# libmount, which the bundle's GLib links, fontconfig and a font,
+# libmagic, OpenLDAP's library, libxml2 and libxslt, the image libraries,
+# and libdrm, which the bundle's FFmpeg links; the libraries Qt's Wayland,
+# sound and speech plugins and FFmpeg's device library link, so that they
+# find them too: PulseAudio's client, flite, Wayland's cursor and EGL
+# libraries, and X11's RandR, shape, shared-memory and XFixes; and glibc's
+# libc-bin, for its C.UTF-8 locale, which Qt needs to read and write names
+# that are not ASCII.
 #
 # Mesa, which libEGL and libGLX depend on, is left out, with the LLVM and
 # z3 it brings: Calibre draws its PDFs with no GPU, and works without it.
@@ -221,8 +226,21 @@ RUN apt-get update; \
         fi; \
         dpkg-deb -x "${deb}" /out; \
         dpkg-deb -f "${deb}" >"/out/var/lib/dpkg/status.d/${name}"; \
+        rm -rf /tmp/ctl; \
+        dpkg-deb -e "${deb}" /tmp/ctl; \
+        if [[ -f /tmp/ctl/md5sums ]]; then cp /tmp/ctl/md5sums "/out/var/lib/dpkg/status.d/${name}.md5sums"; fi; \
+    done; \
+    for deb in /tmp/debs/*.deb; do \
+        name=$(dpkg-deb -f "${deb}" Package); \
+        rm -rf /tmp/ctl; \
+        dpkg-deb -e "${deb}" /tmp/ctl; \
+        if [[ -f /tmp/ctl/md5sums ]] && ! cmp -s /tmp/ctl/md5sums "/out/var/lib/dpkg/status.d/${name}.md5sums"; then \
+            echo "ERROR: ${name}'s md5sums is not beside its entry in status.d, byte for byte, so scanners cannot tell that ${name} owns its files" >&2; \
+            exit 1; \
+        fi; \
     done; \
     for f in /runtime/var/lib/dpkg/status.d/* /out/var/lib/dpkg/status.d/*; do \
+        [[ "${f}" != *.md5sums ]] || continue; \
         sed '1a Status: install ok installed' "${f}"; \
         echo; \
     done >/tmp/status; \
@@ -236,8 +254,8 @@ RUN apt-get update; \
         echo "ERROR: a runtime package needs one the Containerfile does not download: add it to the list above" >&2; \
         exit 1; \
     fi; \
-    rm -rf /out/usr/share/man /out/usr/share/lintian /out/usr/share/bug /tmp/debs/*.deb /tmp/status /tmp/check /tmp/unmet /tmp/allowed /var/lib/apt/lists/*; \
-    echo "$(find /out/var/lib/dpkg/status.d -type f | wc -l) packages unpacked"
+    rm -rf /out/usr/share/man /out/usr/share/lintian /out/usr/share/bug /tmp/debs/*.deb /tmp/status /tmp/check /tmp/unmet /tmp/allowed /tmp/ctl /var/lib/apt/lists/*; \
+    echo "$(find /out/var/lib/dpkg/status.d -type f ! -name '*.md5sums' | wc -l) packages unpacked"
 
 # Calibre's own build for Linux, the bundle for this arch, held to its
 # sha256, then to its signature, by Kovid Goyal's release key in
