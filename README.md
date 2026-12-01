@@ -60,7 +60,9 @@ repository alone.
   Calibre-Web and the tools below need beyond the base's own: 72 packages
   from Docker Hardened Images' repository, each pinned. The runtime has no
   dpkg, so each package's entry goes to `/var/lib/dpkg/status.d`, where
-  the base lists its own packages and the scan reads them.
+  the base lists its own packages and the scan reads them, with the
+  package's list of files, its `md5sums`, beside it, so the scan knows
+  which package each library belongs to.
 - `ghostscript` and `imagemagick` build Ghostscript and ImageMagick, with
   which Calibre-Web makes covers and thumbnails, a PDF's first page among
   them. All three link to the base's libraries and the packages above,

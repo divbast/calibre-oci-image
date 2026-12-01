@@ -36,7 +36,7 @@ ARG KEPUBIFY_COMMIT=29f338fe1239f3aa61e9df606fe3c5b9bda30362
 # version is also the Python the locks are generated for. CI verifies its
 # signature by Docker before anything is built, as it does every stage's
 # image below.
-ARG RUNTIME_IMAGE=dhi.io/python:3.15.2-debian13@sha256:41eb92496c2685833535984843c609368fa6e2b98dade88056ba425850288ba8
+ARG RUNTIME_IMAGE=dhi.io/python:3.15.2-debian13@sha256:e8b42dfa624fca10140536ae2244c711c772f8fd03ee2f860bfb482299a05f1d
 
 FROM ${RUNTIME_IMAGE} AS runtime
 
@@ -50,7 +50,7 @@ FROM ${RUNTIME_IMAGE} AS runtime
 # tarball, gpgv for the bundle's signature, and the headers that
 # ImageMagick, Ghostscript and the Python packages with C code build
 # against. Python's headers come with the image.
-FROM dhi.io/python:3.15.2-debian13-dev@sha256:0502331366cd0ef7305342c62adbf1a7c4ece5fc0681afe7f0b8b80e0e65b350 AS toolchain
+FROM dhi.io/python:3.15.2-debian13-dev@sha256:f1e7def2527bba3205749c11b13b401c5ec2e0bd3ef91f71be380c0e64a95ae0 AS toolchain
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN rm /etc/apt/sources.list.d/debian.sources \
     && apt-get update \
@@ -94,11 +94,19 @@ RUN install -d /usr/local/bin && cat >/usr/local/bin/check-elf <<'EOF' && chmod 
 #!/bin/bash
 set -euo pipefail
 bin=$1
-readelf -h "${bin}" | grep -q 'Type: *DYN' || { echo "ERROR: ${bin} is not position-independent" >&2; exit 1; }
-readelf -d "${bin}" | grep -Eq 'BIND_NOW|FLAGS_1.* NOW' || { echo "ERROR: ${bin} is not bound at load (BIND_NOW)" >&2; exit 1; }
-readelf -lW "${bin}" | grep -q GNU_RELRO || { echo "ERROR: ${bin} has no RELRO segment" >&2; exit 1; }
+# Each command's output is read to the end before it is matched: grep -q
+# stops at the first match, and under pipefail the command it leaves
+# writing can fail the pipeline at random. A command that fails leaves
+# its output empty, so the check fails as it did.
+hdr=$(readelf -h "${bin}") || hdr=
+grep -q 'Type: *DYN' <<<"${hdr}" || { echo "ERROR: ${bin} is not position-independent" >&2; exit 1; }
+dyn=$(readelf -d "${bin}") || dyn=
+grep -Eq 'BIND_NOW|FLAGS_1.* NOW' <<<"${dyn}" || { echo "ERROR: ${bin} is not bound at load (BIND_NOW)" >&2; exit 1; }
+seg=$(readelf -lW "${bin}") || seg=
+grep -q GNU_RELRO <<<"${seg}" || { echo "ERROR: ${bin} has no RELRO segment" >&2; exit 1; }
 for lib in $(readelf -d "${bin}" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
-    if ! find /runtime -name "${lib}" -print -quit | grep -q .; then
+    found=$(find /runtime -name "${lib}" -print -quit) || found=
+    if [[ -z "${found}" ]]; then
         echo "ERROR: ${bin} needs ${lib}, which the runtime image does not ship" >&2
         exit 1
     fi
@@ -111,19 +119,24 @@ EOF
 # pinned .deb, unpacked into /out, which the image takes as it is. A
 # runtime has no dpkg to install them, so each package's control file goes
 # to /var/lib/dpkg/status.d/<name>, as DHI lists the runtime's own
-# packages there, and the scanners read it. The list is the packages the
-# bundle and the tools link, and every package those depend on, as apt
-# resolved them against the runtime's packages: libglvnd's libOpenGL,
-# libEGL and libGLX, the X11 client libraries, NSS and NSPR, ALSA's
-# library and libudev, which QtWebEngine links, PCRE2 and libmount, which
-# the bundle's GLib links, fontconfig and a font, libmagic, OpenLDAP's
-# library, libxml2 and libxslt, the image libraries, and libdrm, which the
-# bundle's FFmpeg links; the libraries Qt's Wayland, sound and speech
-# plugins and FFmpeg's device library link, so that they find them too:
-# PulseAudio's client, flite, Wayland's cursor and EGL libraries, and X11's
-# RandR, shape, shared-memory and XFixes; and glibc's libc-bin, for
-# its C.UTF-8 locale, which Qt needs to read and write names that are not
-# ASCII.
+# packages there, and the scanners read it. Each package's md5sums, the
+# list of its files from its own control archive, goes beside it, byte for
+# byte, as status.d/<name>.md5sums, where the scanners read which package
+# owns a file: without it, a library whose ELF note names its source
+# package, such as libsystemd0's, reads as a second package of its own.
+# The build fails unless every package that has an md5sums ships it. The
+# list is the packages the bundle and the tools link, and every package
+# those depend on, as apt resolved them against the runtime's packages:
+# libglvnd's libOpenGL, libEGL and libGLX, the X11 client libraries, NSS
+# and NSPR, ALSA's library and libudev, which QtWebEngine links, PCRE2 and
+# libmount, which the bundle's GLib links, fontconfig and a font,
+# libmagic, OpenLDAP's library, libxml2 and libxslt, the image libraries,
+# and libdrm, which the bundle's FFmpeg links; the libraries Qt's Wayland,
+# sound and speech plugins and FFmpeg's device library link, so that they
+# find them too: PulseAudio's client, flite, Wayland's cursor and EGL
+# libraries, and X11's RandR, shape, shared-memory and XFixes; and glibc's
+# libc-bin, for its C.UTF-8 locale, which Qt needs to read and write names
+# that are not ASCII.
 #
 # Mesa, which libEGL and libGLX depend on, is left out, with the LLVM and
 # z3 it brings: Calibre draws its PDFs with no GPU, and works without it.
@@ -221,8 +234,21 @@ RUN apt-get update; \
         fi; \
         dpkg-deb -x "${deb}" /out; \
         dpkg-deb -f "${deb}" >"/out/var/lib/dpkg/status.d/${name}"; \
+        rm -rf /tmp/ctl; \
+        dpkg-deb -e "${deb}" /tmp/ctl; \
+        if [[ -f /tmp/ctl/md5sums ]]; then cp /tmp/ctl/md5sums "/out/var/lib/dpkg/status.d/${name}.md5sums"; fi; \
+    done; \
+    for deb in /tmp/debs/*.deb; do \
+        name=$(dpkg-deb -f "${deb}" Package); \
+        rm -rf /tmp/ctl; \
+        dpkg-deb -e "${deb}" /tmp/ctl; \
+        if [[ -f /tmp/ctl/md5sums ]] && ! cmp -s /tmp/ctl/md5sums "/out/var/lib/dpkg/status.d/${name}.md5sums"; then \
+            echo "ERROR: ${name}'s md5sums is not beside its entry in status.d, byte for byte, so scanners cannot tell that ${name} owns its files" >&2; \
+            exit 1; \
+        fi; \
     done; \
     for f in /runtime/var/lib/dpkg/status.d/* /out/var/lib/dpkg/status.d/*; do \
+        [[ "${f}" != *.md5sums ]] || continue; \
         sed '1a Status: install ok installed' "${f}"; \
         echo; \
     done >/tmp/status; \
@@ -236,8 +262,8 @@ RUN apt-get update; \
         echo "ERROR: a runtime package needs one the Containerfile does not download: add it to the list above" >&2; \
         exit 1; \
     fi; \
-    rm -rf /out/usr/share/man /out/usr/share/lintian /out/usr/share/bug /tmp/debs/*.deb /tmp/status /tmp/check /tmp/unmet /tmp/allowed /var/lib/apt/lists/*; \
-    echo "$(find /out/var/lib/dpkg/status.d -type f | wc -l) packages unpacked"
+    rm -rf /out/usr/share/man /out/usr/share/lintian /out/usr/share/bug /tmp/debs/*.deb /tmp/status /tmp/check /tmp/unmet /tmp/allowed /tmp/ctl /var/lib/apt/lists/*; \
+    echo "$(find /out/var/lib/dpkg/status.d -type f ! -name '*.md5sums' | wc -l) packages unpacked"
 
 # Calibre's own build for Linux, the bundle for this arch, held to its
 # sha256, then to its signature, by Kovid Goyal's release key in
@@ -706,7 +732,8 @@ RUN while read -r f; do \
     while IFS= read -r -d '' f; do \
         cmp -s -n 4 "${f}" /tmp/elf || continue; \
         [[ "$(readelf -h "${f}" | sed -n 's/^ *Machine: *//p')" == "${machine}" ]] || continue; \
-        readelf -d "${f}" 2>/dev/null | grep -q '(NEEDED)' || continue; \
+        dyn=$(readelf -d "${f}" 2>/dev/null) || dyn=; \
+        [[ "${dyn}" == *"(NEEDED)"* ]] || continue; \
         path=${f#/check}; \
         if [[ -n "${skip[${path#/opt/calibre/}]:-}" ]]; then \
             left=$((left + 1)); \

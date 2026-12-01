@@ -21,22 +21,58 @@ import (
 
 // socketsCode is Python that prints, as JSON, the kernel's four socket
 // tables for the container's network, the socket inodes the container's
-// processes hold, and the processes whose descriptors it could not read.
-const socketsCode = `import json, os
+// processes hold, and the processes whose descriptors it could not read,
+// each with its name, uid and error. It reads /proc, or the directory
+// sys.argv[1] names.
+//
+// A process whose descriptors are refused (PermissionError) is read again
+// every 10 ms, for up to 2 s; any other error is reported at once. Each exec into the container, Docker's own health check
+// among them, starts a helper of the engine's (runc init, or crun) in the
+// container's /proc. For a few milliseconds, until it starts the program
+// asked for, it is root's or not dumpable, and the kernel refuses the
+// image's user its descriptors. It then becomes that program, or is gone.
+// A process of the image still refused after 2 s is reported.
+const socketsCode = `import json, os, sys, time
+root = sys.argv[1] if len(sys.argv) > 1 else "/proc"
+
+def descriptors(d):
+    """The targets of d's descriptors, None once d is gone."""
+    deadline = time.monotonic() + 2
+    while True:
+        try:
+            fds = os.listdir(f"{root}/{d}/fd")
+            return [os.readlink(f"{root}/{d}/fd/{fd}") for fd in fds]
+        except FileNotFoundError:
+            return None
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.01)
+
+def who(d, err):
+    """d's name and real uid, as /proc gives them, and err's type."""
+    try:
+        with open(f"{root}/{d}/comm") as f:
+            name = f.read().strip()
+        with open(f"{root}/{d}/status") as f:
+            uid = next(line.split()[1] for line in f if line.startswith("Uid:"))
+    except (OSError, StopIteration) as e:
+        return f"{d} (unknown: {e}): {type(err).__name__}"
+    return f"{d} ({name}, uid {uid}): {type(err).__name__}"
+
 held, unreadable = set(), []
-for d in os.listdir("/proc"):
+for d in os.listdir(root):
     if not d.isdigit():
         continue
     try:
-        fds = os.listdir(f"/proc/{d}/fd")
-        targets = [os.readlink(f"/proc/{d}/fd/{fd}") for fd in fds]
-    except FileNotFoundError:
+        targets = descriptors(d)
+    except OSError as e:
+        unreadable.append(who(d, e))
         continue
-    except OSError:
-        unreadable.append(d)
-        continue
-    held.update(t[8:-1] for t in targets if t.startswith("socket:["))
-tables = {n: open("/proc/net/" + n).read() for n in ("tcp", "tcp6", "udp", "udp6")}
+    if targets is not None:
+        held.update(t[8:-1] for t in targets if t.startswith("socket:["))
+unreadable.sort()
+tables = {n: open(f"{root}/net/{n}").read() for n in ("tcp", "tcp6", "udp", "udp6")}
 print(json.dumps({"tables": tables, "held": sorted(held), "unreadable": unreadable}))
 `
 
@@ -154,6 +190,92 @@ func TestNoOtherListeners(t *testing.T) {
 	harness.Equal(checks, "the TCP listeners", "*:8080, *:8083, 127.0.0.1:18080, 127.0.0.1:18083", none(listening))
 	harness.Equal(checks, "TCP sockets that are no connection to or from those four ports", "none", none(strays))
 	harness.Equal(checks, "UDP sockets", "none", none(udp))
+}
+
+// fakeProcCode is Python that builds a /proc under /tmp/proc, runs
+// sys.argv[1], the scan, on it, and prints, as JSON, what the scan
+// printed and the seconds it took. Process 10's descriptors are readable
+// and hold socket 42. sys.argv[2] picks the others. For "refused": 11's
+// hold socket 43 and are refused until 100 ms on, as an engine's exec
+// helper's are until it starts the program asked for; 12's, a uid 0
+// process named helper, are refused for good. For "broken": 13's fd is a
+// file, not a directory, which is no refusal.
+const fakeProcCode = `import contextlib, io, json, os, sys, threading, time
+root = "/tmp/proc"
+os.makedirs(root + "/net")
+for n in ("tcp", "tcp6", "udp", "udp6"):
+    with open(f"{root}/net/{n}", "w") as f:
+        f.write("  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n")
+others = {"refused": (("11", "starting", 65532), ("12", "helper", 0)), "broken": (("13", "broken", 65532),)}
+for pid, comm, uid in (("10", "app", 65532),) + others[sys.argv[2]]:
+    os.makedirs(f"{root}/{pid}")
+    with open(f"{root}/{pid}/comm", "w") as f:
+        f.write(comm + "\n")
+    with open(f"{root}/{pid}/status", "w") as f:
+        f.write(f"Name:\t{comm}\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\n")
+    if pid == "13":
+        open(f"{root}/{pid}/fd", "w").close()
+    else:
+        os.makedirs(f"{root}/{pid}/fd")
+os.symlink("socket:[42]", f"{root}/10/fd/3")
+if sys.argv[2] == "refused":
+    os.symlink("socket:[43]", f"{root}/11/fd/3")
+    os.chmod(f"{root}/11/fd", 0)
+    os.chmod(f"{root}/12/fd", 0)
+    threading.Timer(0.1, os.chmod, (f"{root}/11/fd", 0o755)).start()
+scan = sys.argv[1]
+sys.argv = ["scan", root]
+out = io.StringIO()
+start = time.monotonic()
+with contextlib.redirect_stdout(out):
+    exec(compile(scan, "scan", "exec"))
+print(json.dumps({"scan": json.loads(out.getvalue()), "seconds": time.monotonic() - start}))
+`
+
+// TestListenerScanRetries runs the listener scan of TestNoOtherListeners
+// on a made-up /proc, as the image's user. A process whose descriptors
+// are refused for a moment, as an engine's exec helper's are while it
+// starts, is read again, and its socket counted, once it can be; one
+// refused for good is reported, with its name, uid and error. Any other
+// error is reported at once, with no wait.
+func TestListenerScanRetries(t *testing.T) {
+	t.Parallel()
+	e, image := underTest(t)
+	for _, tc := range []struct {
+		name, held, unreadable string
+		within                 float64 // the most seconds the scan may take
+	}{
+		{"refused", "42, 43", "12 (helper, uid 0): PermissionError", 5},
+		{"broken", "42", "13 (broken, uid 65532): NotADirectoryError", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			res, err := e.Run(t.Context(), t, &harness.RunSpec{
+				Image:      image,
+				Network:    "none",
+				Confine:    harness.Contract(tmpfsSize),
+				Entrypoint: []string{python},
+				Args:       []string{"-I", "-c", fakeProcCode, socketsCode, tc.name},
+			})
+			if err != nil || res.Code != 0 {
+				t.Fatalf("running the scan on a made-up /proc: %v, exit status %d: %s", err, res.Code, harness.Clip(string(res.Stderr)))
+			}
+			var got struct {
+				Scan struct {
+					Held       []string `json:"held"`
+					Unreadable []string `json:"unreadable"`
+				} `json:"scan"`
+				Seconds float64 `json:"seconds"`
+			}
+			if err := json.Unmarshal(res.Stdout, &got); err != nil {
+				t.Fatalf("reading the scan's output: %v", err)
+			}
+			checks := harness.NewChecks(t)
+			harness.Equal(checks, "the socket inodes held", tc.held, none(got.Scan.Held))
+			harness.Equal(checks, "processes whose descriptors cannot be read", tc.unreadable, none(got.Scan.Unreadable))
+			checks.True(fmt.Sprintf("the scan takes at most %v s", tc.within), got.Seconds <= tc.within, fmt.Sprintf("%.2f s", got.Seconds))
+		})
+	}
 }
 
 // reconnectCode is Python that asks Calibre-Web's own /reconnect on its
