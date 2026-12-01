@@ -140,24 +140,37 @@ is a breaking change.
   library, but `POST /conversion/status/<id>`, with 503, `Retry-After: 10`
   and one line; while it runs, 8080 refuses every request. A planned
   restart counts as healthy for under 2 minutes of downtime. Every number
-  here is part of the contract: a new one goes to the user first. **The
-  two apps' writes never overlap.** Each app renames a book's folder from
-  where it last read it to be, and calibre-server reads that once, when
-  it opens the library: an 8080 title edit that ran beside, or in the
-  second after, a Calibre-Web one left the book on an empty folder and its
-  file in one the library does not name (40 of 40 runs, with
-  calibre-server's library open). So `Coordinator.Start` gates, counts
-  and holds each request in one step, under one lock: a write to one app
-  waits while the other app has one open, then is gated again, so an 8080
-  write that waited for a Calibre-Web change is refused as pending. After
-  `HoldWrites`, **30 s** (`holdWritesFor`), it is refused instead: 503,
-  `Retry-After: 10`, and `busyReasons`' line. Reads never wait for this,
-  nor does Calibre-Web's own calibredb, which only reads, so a write
-  never waits for one that waits for it. Once a Calibre-Web write ends,
-  but for an answer of 400 or more, its hooks look at metadata.db before
-  the write stops counting, so the 8080 gate is up before a held 8080
-  write is let go, not at the next 1 s look. Calibre-Web's background
-  writes, with no request open, are still seen at that look. The probe
+  here is part of the contract: a new one goes to the user first. **A
+  request to one app that can change the library never runs beside one
+  to the other.** Each app renames a book's folder from where it last
+  read it to be, and calibre-server reads that once, when it opens the
+  library: an 8080 title edit that ran beside, or in the second after, a
+  Calibre-Web one left the book on an empty folder and its file in one
+  the library does not name (40 of 40 runs, with calibre-server's library
+  open). So `Coordinator.Start` gates, counts and holds each request in
+  one step, under one lock: a write to one app waits while the other app
+  has one open, and the gate is asked before the first wait and once the
+  wait is over, so an 8080 write that waited for a Calibre-Web change is
+  refused as pending. A write that ended `NoAnswer` still counts as open
+  until a change is seen after it ended, or `Window` (10 s) after it; one
+  to Calibre-Web also calls for calibre-server's restart at once, so 8080
+  refuses writes from then. After `HoldWrites`, **30 s**
+  (`holdWritesFor`), a waiting write is refused instead: 503,
+  `Retry-After: 10`, and `busyReasons`' line; zero `HoldWrites` refuses
+  at once. Waiters are not served in order; each waits 30 s at most.
+  Reads never wait, nor do 8080's conversion status polls, nor
+  Calibre-Web's own calibredb, which only reads, so a write never waits
+  for one that waits for it. Once a Calibre-Web write ends, but for an
+  answer of 400 or more, its hooks look at metadata.db before the write
+  stops counting, so the 8080 gate is up before a held 8080 write is let
+  go, not at the next 1 s look. This covers requests alone: Calibre-Web's
+  background writes, with no request open (its conversions, a Kobo's
+  KEPUBs), are seen at the next 1 s look, and an 8080 write in that
+  second still goes through. A conversion writes into the folder the book
+  had when it was asked for (`cps/tasks/convert.py`): an 8080 rename
+  while it runs fails it, as a failed task, and one between its file
+  being written and Calibre-Web recording it leaves that format named
+  for a file the folder does not hold. The probe
   can pass up to a second before 8080's gate opens after a restart: PID 1
   opens it at its next 1 s look at calibre-server's port, and the probe
   asks that port directly. That gap lasts no more than that second
