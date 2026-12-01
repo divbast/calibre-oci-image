@@ -111,8 +111,13 @@ const (
 // The image's times.
 var (
 	superviseOptions = supervise.Options{Min: time.Second, Max: time.Minute, ResetAfter: 10 * time.Minute, Grace: 8 * time.Second}
-	reloadOptions    = reload.Options{Window: 10 * time.Second, Quiet: 5 * time.Second, Cap: 10 * time.Minute, RetryAfter: 10 * time.Second}
+	reloadOptions    = reload.Options{Window: 10 * time.Second, Quiet: 5 * time.Second, Cap: 10 * time.Minute, RetryAfter: 10 * time.Second, HoldWrites: holdWritesFor}
 )
+
+// holdWritesFor is the longest a request that can change the library
+// waits while the other app is still answering one, before it is refused
+// with 503.
+const holdWritesFor = 30 * time.Second
 
 const (
 	// watchEvery is how often serve looks at metadata.db, and at an app's
@@ -491,43 +496,66 @@ const contentServerMaxBody = 500 << 20
 
 // events is what the proxies tell the Coordinator, and ask it.
 type events interface {
-	RequestStarted(app reload.App, method, path string) (done func(status int))
+	Start(ctx context.Context, app reload.App, method, path string) (done func(status int), refused *reload.Refusal, err error)
 	WrapperStarted() (done func())
 	Hold(ctx context.Context) error
 	WaitRestart(ctx context.Context) error
-	Gate(app reload.App, method, path string) (deny bool, retryAfter time.Duration, reason string)
 	Answered(method, path string, status int, header http.Header, body []byte, whole bool)
 }
 
-// hooks joins app's proxy to the Coordinator: each request is counted, and
-// each failure the app gives is logged. On the Content Server's port,
-// requests are also gated, and the answers about conversions read; an
-// export by Calibre-Web's own calibredb, for a download or a send, has
-// look look at the library first, then is held until calibre-server reads
-// the library as it is; every request of that calibredb is told to the
-// Coordinator as one (see reload.Coordinator.WrapperStarted); and any
-// other request from the loopback, show_metadata's among them, waits
-// while calibre-server restarts, rather than being refused.
+// hooks joins app's proxy to the Coordinator: each request is counted,
+// gated, and held while the other app's write to the library is open (see
+// reload.Coordinator.Start); and each failure the app gives is logged. A
+// request to Calibre-Web that can change the library, once it is over,
+// has look look at the library before the Coordinator counts it as over,
+// unless Calibre-Web answered it 400 or more: a change it made then calls
+// for calibre-server's restart at once, and port 8080 refuses writes from
+// that moment, rather than from PID 1's next look. On the Content Server's
+// port, the answers about conversions are also read; an export by
+// Calibre-Web's own calibredb, for a download or a send, has look look at
+// the library first, then is held until calibre-server reads the library
+// as it is; every request of that calibredb is told to the Coordinator as
+// one (see reload.Coordinator.WrapperStarted); and any other request from
+// the loopback, show_metadata's among them, waits while calibre-server
+// restarts, rather than being refused.
 func hooks(apps events, app reload.App, look func(), logw io.Writer) proxy.Hooks {
+	start := func(r *http.Request) (func(int), *proxy.Refusal, error) {
+		done, refused, err := apps.Start(r.Context(), app, r.Method, r.URL.Path)
+		if refused != nil {
+			return nil, &proxy.Refusal{RetryAfter: refused.RetryAfter, Reason: refused.Reason}, nil
+		}
+		return done, nil, err
+	}
 	h := proxy.Hooks{
-		Started: func(r *http.Request) func(int) { return apps.RequestStarted(app, r.Method, r.URL.Path) },
 		Failed: func(r *http.Request, err error) {
 			say(logw, "%s could not answer %s %s: %v", app, r.Method, logPath(r.URL.Path), err)
 		},
 	}
 	if app != reload.ContentServer {
+		h.Start = func(r *http.Request) (func(int), *proxy.Refusal, error) {
+			done, refused, err := start(r)
+			if done == nil || !reload.Mutating(app, r.Method, r.URL.Path) {
+				return done, refused, err
+			}
+			return func(status int) {
+				if status < http.StatusBadRequest { // NoAnswer among them
+					look()
+				}
+				done(status)
+			}, nil, nil
+		}
 		return h
 	}
-	h.Started = func(r *http.Request) func(int) {
-		done := apps.RequestStarted(app, r.Method, r.URL.Path)
-		if !fromWrapper(r) {
-			return done
+	h.Start = func(r *http.Request) (func(int), *proxy.Refusal, error) {
+		done, refused, err := start(r)
+		if done == nil || !fromWrapper(r) {
+			return done, refused, err
 		}
 		cw := apps.WrapperStarted()
 		return func(status int) {
 			done(status)
 			cw()
-		}
+		}, nil, nil
 	}
 	h.Hold = func(r *http.Request) error {
 		switch {
@@ -539,7 +567,6 @@ func hooks(apps events, app reload.App, look func(), logw io.Writer) proxy.Hooks
 		}
 		return nil
 	}
-	h.Gate = func(r *http.Request) (bool, time.Duration, string) { return apps.Gate(app, r.Method, r.URL.Path) }
 	h.Observe = func(r *http.Request) func(int, http.Header, []byte, bool) {
 		if !reload.Watched(r.Method, r.URL.Path) {
 			return nil

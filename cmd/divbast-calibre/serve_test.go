@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -399,7 +400,7 @@ func TestRereadLogged(t *testing.T) {
 type fakeEvents struct {
 	mu       sync.Mutex
 	started  []string
-	gated    []string
+	ended    []string // each done function's call, with its status, in order with what else is noted there
 	answered []string
 	holds    int
 	waits    int // WaitRestart's calls
@@ -428,18 +429,23 @@ func (f *fakeEvents) WaitRestart(context.Context) error {
 	return nil
 }
 
-func (f *fakeEvents) RequestStarted(app reload.App, method, path string) func(int) {
+func (f *fakeEvents) Start(_ context.Context, app reload.App, method, path string) (func(int), *reload.Refusal, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.started = append(f.started, app.String()+" "+method+" "+path)
-	return func(int) {}
+	what := app.String() + " " + method + " " + path
+	f.started = append(f.started, what)
+	return func(status int) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.ended = append(f.ended, what+" "+strconv.Itoa(status))
+	}, nil, nil
 }
 
-func (f *fakeEvents) Gate(app reload.App, method, path string) (deny bool, retryAfter time.Duration, reason string) {
+// note notes what on the same list as the done functions' calls.
+func (f *fakeEvents) note(what string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.gated = append(f.gated, app.String()+" "+method+" "+path)
-	return false, 0, ""
+	f.ended = append(f.ended, what)
 }
 
 func (f *fakeEvents) Answered(method, path string, status int, _ http.Header, body []byte, whole bool) {
@@ -448,22 +454,32 @@ func (f *fakeEvents) Answered(method, path string, status int, _ http.Header, bo
 	f.answered = append(f.answered, method+" "+path+" "+http.StatusText(status)+" "+string(body)+" "+map[bool]string{true: "whole", false: "part"}[whole])
 }
 
-// TestHooks is each port's hooks: both count requests and log failures;
-// only 8080's gate requests, and read the answers about conversions.
+// TestHooks is each port's hooks: both start each request through the
+// Coordinator and log failures; only 8080's read the answers about
+// conversions.
 func TestHooks(t *testing.T) {
 	t.Parallel()
 	f := &fakeEvents{}
 	var log bytes.Buffer
 	cs, cw := hooks(f, reload.ContentServer, func() {}, &log), hooks(f, reload.CalibreWeb, func() {}, &log)
-	if cw.Gate != nil || cw.Observe != nil || cw.Hold != nil {
-		t.Error("Calibre-Web's port gates requests, reads answers, or holds requests")
+	if cw.Observe != nil || cw.Hold != nil {
+		t.Error("Calibre-Web's port reads answers, or holds requests before Start")
 	}
 	req := func(method, path string) *http.Request {
 		return httptest.NewRequestWithContext(t.Context(), method, "http://calibre.test"+path, http.NoBody)
 	}
-	cs.Started(req(http.MethodPost, "/cdb/set-fields/12"))
-	cw.Started(req(http.MethodPost, "/upload"))
-	cs.Gate(req(http.MethodGet, "/ajax/books"))
+	for _, r := range []struct {
+		h proxy.Hooks
+		r *http.Request
+	}{
+		{cs, req(http.MethodPost, "/cdb/set-fields/12")},
+		{cw, req(http.MethodPost, "/upload")},
+		{cs, req(http.MethodGet, "/ajax/books")},
+	} {
+		if _, refused, err := r.h.Start(r.r); refused != nil || err != nil {
+			t.Fatalf("Start(%s %s) = %v, %v", r.r.Method, r.r.URL.Path, refused, err)
+		}
+	}
 	if cs.Observe(req(http.MethodGet, "/ajax/books")) != nil {
 		t.Error("an answer that is not about a conversion is read")
 	}
@@ -473,11 +489,8 @@ func TestHooks(t *testing.T) {
 	}
 	seen(http.StatusOK, nil, []byte("5"), true)
 	f.mu.Lock()
-	if want := []string{"calibre-server POST /cdb/set-fields/12", "calibre-web POST /upload"}; !slices.Equal(f.started, want) {
+	if want := []string{"calibre-server POST /cdb/set-fields/12", "calibre-web POST /upload", "calibre-server GET /ajax/books"}; !slices.Equal(f.started, want) {
 		t.Errorf("started %q, want %q", f.started, want)
-	}
-	if want := []string{"calibre-server GET /ajax/books"}; !slices.Equal(f.gated, want) {
-		t.Errorf("gated %q, want %q", f.gated, want)
 	}
 	if want := []string{"POST /conversion/start/12 OK 5 whole"}; !slices.Equal(f.answered, want) {
 		t.Errorf("answered %q, want %q", f.answered, want)
@@ -490,6 +503,46 @@ func TestHooks(t *testing.T) {
 		"divbast-calibre: calibre-server could not answer POST /cdb/set-fields/12: unexpected EOF\n"
 	if got := log.String(); got != want {
 		t.Errorf("log = %q, want %q", got, want)
+	}
+}
+
+// TestCalibreWebWriteLooks: once a request to Calibre-Web that can change
+// the library is over, the hooks look at the library before they tell the
+// Coordinator it is over, so that while the Coordinator still counts the
+// write as open, it learns of the change it made. A write Calibre-Web
+// refused or failed, 400 or more, brings no look; one it sent no answer
+// to does. A read never does, nor does a write through 8080.
+func TestCalibreWebWriteLooks(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		app          reload.App
+		method, path string
+		status       int
+		looks        bool
+	}{
+		{reload.CalibreWeb, http.MethodPost, "/ajax/editbooks/title", http.StatusOK, true},
+		{reload.CalibreWeb, http.MethodPost, "/ajax/editbooks/title", http.StatusFound, true},
+		{reload.CalibreWeb, http.MethodPost, "/ajax/editbooks/title", proxy.NoAnswer, true},
+		{reload.CalibreWeb, http.MethodPost, "/ajax/editbooks/title", http.StatusForbidden, false},
+		{reload.CalibreWeb, http.MethodGet, "/book/1", http.StatusOK, false},
+		{reload.ContentServer, http.MethodPost, "/cdb/set-fields/1", http.StatusOK, false},
+	} {
+		f := &fakeEvents{}
+		h := hooks(f, tc.app, func() { f.note("look") }, io.Discard)
+		r := httptest.NewRequestWithContext(t.Context(), tc.method, "http://calibre.test"+tc.path, http.NoBody)
+		done, refused, err := h.Start(r)
+		if done == nil || refused != nil || err != nil {
+			t.Fatalf("%s %s %s: Start = %v, %v", tc.app, tc.method, tc.path, refused, err)
+		}
+		done(tc.status)
+		over := tc.app.String() + " " + tc.method + " " + tc.path + " " + strconv.Itoa(tc.status)
+		want := []string{over}
+		if tc.looks {
+			want = []string{"look", over}
+		}
+		if !slices.Equal(f.ended, want) {
+			t.Errorf("%s %s %s, answered %d: %q, want %q", tc.app, tc.method, tc.path, tc.status, f.ended, want)
+		}
 	}
 }
 
@@ -699,7 +752,11 @@ func TestHoldWrapper(t *testing.T) {
 			if err := h.Hold(r); err != nil {
 				t.Fatal(err)
 			}
-			h.Started(r)(http.StatusOK)
+			done, refused, err := h.Start(r)
+			if refused != nil || err != nil {
+				t.Fatalf("Start = %v, %v", refused, err)
+			}
+			done(http.StatusOK)
 			if looks != one(tc.held) || f.holds != one(tc.held) {
 				t.Errorf("looked %d times and held %d, want %d each", looks, f.holds, one(tc.held))
 			}
@@ -853,12 +910,15 @@ type doneTold struct {
 	over chan int
 }
 
-func (d doneTold) RequestStarted(app reload.App, method, path string) func(int) {
-	done := d.Coordinator.RequestStarted(app, method, path)
+func (d doneTold) Start(ctx context.Context, app reload.App, method, path string) (func(int), *reload.Refusal, error) {
+	done, refused, err := d.Coordinator.Start(ctx, app, method, path)
+	if done == nil {
+		return nil, refused, err
+	}
 	return func(status int) {
 		done(status)
 		d.over <- status
-	}
+	}, nil, nil
 }
 
 // cutOff sends an edit to Calibre-Web, through a proxy with Calibre-Web's

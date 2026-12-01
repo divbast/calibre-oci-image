@@ -38,6 +38,20 @@ const (
 	runningReason = "Calibre's Content Server is restarting to load a change made in Calibre-Web; try again in 10 seconds."
 )
 
+// busyReasons are the reasons a write to each app is refused once it has
+// waited HoldWrites for the other app's write to end.
+var busyReasons = [2]string{
+	ContentServer: "Calibre-Web is still saving a change to Calibre's library; changes here are paused, try again in 10 seconds.",
+	CalibreWeb:    "Calibre's Content Server is still saving a change to the library; changes here are paused, try again in 10 seconds.",
+}
+
+// Refusal is why Start refused a request, and how long its client is told
+// to wait.
+type Refusal struct {
+	RetryAfter time.Duration
+	Reason     string
+}
+
 // Clock is the time, and the timers, the Coordinator runs by.
 type Clock interface {
 	Now() time.Time
@@ -83,9 +97,12 @@ type Options struct {
 	// for it: for the library to go quiet, and, for a restart of
 	// calibre-server, for the Content Server to be idle.
 	Cap time.Duration
-	// RetryAfter is how long a refused request on port 8080 is told to
-	// wait.
+	// RetryAfter is how long a refused request is told to wait.
 	RetryAfter time.Duration
+	// HoldWrites is the longest a request that can change the library
+	// waits, in Start, while the other app has one open, before it is
+	// refused.
+	HoldWrites time.Duration
 }
 
 // Coordinator decides which app to reload after each change to the
@@ -147,6 +164,7 @@ type Coordinator struct {
 	hurry        bool          // a held request has the restart to come skip the quiet time
 	hurryAt      time.Time     // from when it may: Quiet after calibre-server's latest start
 	held         chan struct{} // closed when the held requests may go on; nil while none waits
+	writesOver   chan struct{} // closed when a write ends, for the writes Start holds; nil while none waits
 	timer        Timer
 	timerAt      time.Time
 	timerGen     int // the latest timer's number; an earlier one firing late leaves it be
@@ -200,6 +218,7 @@ func New(clk Clock, r Reloader, o Options) *Coordinator {
 func (c *Coordinator) Stop() {
 	c.mu.Lock()
 	c.stopped = true
+	c.writeEnded()
 	if c.timer != nil {
 		c.timer.Stop()
 		c.timer = nil
@@ -312,14 +331,91 @@ func (c *Coordinator) release() {
 // follows look like both apps' edit, which would reload the app that made
 // it.
 func (c *Coordinator) RequestStarted(app App, method, path string) (done func(status int)) {
-	writes := Mutating(app, method, path)
 	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.count(app, Mutating(app, method, path))
+}
+
+// Start is for a request on a public port, before it goes on to app. It
+// does what Gate and RequestStarted do, in one step, so that no write of
+// the other app can begin between them; and it keeps the two apps' writes
+// to the library apart. A request that can change the library waits
+// while the other app has one open: each app moves a book's folder from
+// where it last read it to be, so a write that ran beside the other's
+// could move a folder the other has just moved, and leave the book's
+// files in a folder the library does not name.
+//
+// Start returns a Refusal when Gate would refuse the request, also after
+// it has waited, since the write it waited for may have called for a
+// restart of calibre-server; and when it has waited HoldWrites and the
+// other app's write is still open. Otherwise it returns the function to
+// call once the request is over, as RequestStarted does. It returns ctx's
+// error when ctx ends while it waits. Once the Coordinator has stopped,
+// it no longer waits.
+//
+// A write never waits for a write of its own app, nor a read for
+// anything but what Gate refuses, and Calibre-Web's own calibredb only
+// reads: so a write that runs never waits, inside it, for one that waits
+// for it.
+func (c *Coordinator) Start(ctx context.Context, app App, method, path string) (done func(status int), refused *Refusal, err error) {
+	writes := Mutating(app, method, path)
+	var (
+		expired <-chan struct{}
+		timer   Timer
+		late    bool // it has waited HoldWrites
+	)
+	defer func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}()
+	c.mu.Lock()
+	for {
+		if deny, after, why := c.gate(app, method, path); deny {
+			c.mu.Unlock()
+			return nil, &Refusal{RetryAfter: after, Reason: why}, nil
+		}
+		if c.stopped || !writes || c.apps[app.other()].writes == 0 {
+			break
+		}
+		if late {
+			c.mu.Unlock()
+			return nil, &Refusal{RetryAfter: c.o.RetryAfter, Reason: busyReasons[app]}, nil
+		}
+		if timer == nil {
+			limit := make(chan struct{})
+			expired = limit
+			timer = c.clk.AfterFunc(c.o.HoldWrites, func() { close(limit) })
+		}
+		if c.writesOver == nil {
+			c.writesOver = make(chan struct{})
+		}
+		over := c.writesOver
+		c.mu.Unlock()
+		c.waits()
+		select {
+		case <-over:
+		case <-expired:
+			late = true
+		case <-ctx.Done():
+			return nil, nil, ctx.Err()
+		}
+		c.mu.Lock()
+	}
+	done = c.count(app, writes)
+	c.mu.Unlock()
+	return done, nil, nil
+}
+
+// count counts a request to app as open, a write when writes is set, and
+// returns the function to call once it is over. The caller holds the
+// lock.
+func (c *Coordinator) count(app App, writes bool) (done func(status int)) {
 	a := &c.apps[app]
 	a.requests++
 	if writes {
 		a.writes++
 	}
-	c.mu.Unlock()
 	var once sync.Once
 	return func(status int) {
 		once.Do(func() {
@@ -331,11 +427,21 @@ func (c *Coordinator) RequestStarted(app App, method, path string) (done func(st
 				if status < http.StatusBadRequest { // 0, no answer, among them
 					a.wroteAt = now
 				}
+				c.writeEnded()
 			}
 			acts := c.step(now)
 			c.mu.Unlock()
 			c.do(acts)
 		})
+	}
+}
+
+// writeEnded lets each write that Start holds look again. The caller
+// holds the lock.
+func (c *Coordinator) writeEnded() {
+	if c.writesOver != nil {
+		close(c.writesOver)
+		c.writesOver = nil
 	}
 }
 
@@ -504,11 +610,16 @@ func (c *Coordinator) Accepting(app App, start int) {
 // that can change the library are refused; while the restart runs, all
 // requests to it are.
 func (c *Coordinator) Gate(app App, method, path string) (deny bool, retryAfter time.Duration, reason string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.gate(app, method, path)
+}
+
+// gate is Gate. The caller holds the lock.
+func (c *Coordinator) gate(app App, method, path string) (deny bool, retryAfter time.Duration, reason string) {
 	if app != ContentServer {
 		return false, 0, ""
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	switch {
 	case c.restarting:
 		return true, c.o.RetryAfter, runningReason

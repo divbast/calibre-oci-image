@@ -34,24 +34,24 @@ const loginRetryAfter = 10 * time.Second
 // prefix. The request the app receives is not changed. The hooks must not
 // rely on r.URL.RawPath.
 type Hooks struct {
-	// Hold, when set, runs before Gate, and may keep the request waiting:
-	// the request goes on, to Gate, once Hold returns nil. When it returns
-	// an error, which it does once the client has gone, the request goes
-	// no further, and calls neither Gate nor Started.
+	// Hold, when set, runs before Start, and may keep the request
+	// waiting: the request goes on, to Start, once Hold returns nil. When
+	// it returns an error, which it does once the client has gone, the
+	// request goes no further, and does not call Start.
 	Hold func(*http.Request) error
 
-	// Gate runs before a request goes on. When it denies, the client gets
-	// a 503 with a Retry-After of retryAfter, in whole seconds, and reason
-	// as its one line of text. A denied request does not call Started.
-	Gate func(*http.Request) (deny bool, retryAfter time.Duration, reason string)
+	// Start runs before a request goes on, and may keep it waiting. When
+	// it returns a Refusal, the client gets a 503 with a Retry-After of
+	// its RetryAfter, in whole seconds, and its Reason as the one line of
+	// text. When it returns an error, which it does once the client has
+	// gone, the request goes no further. Otherwise the request goes on,
+	// and the function Start returned, when it is not nil, is called
+	// once, when the response has been fully copied to the client or the
+	// request failed: with the status the app sent, or with NoAnswer when
+	// the proxy has no whole answer from the app (see NoAnswer).
+	Start func(*http.Request) (done func(status int), refused *Refusal, err error)
 
-	// Started runs when a request goes on. The function it returns is
-	// called once, when the response has been fully copied to the client or
-	// the request failed: with the status the app sent, or with NoAnswer
-	// when the proxy has no whole answer from the app (see NoAnswer).
-	Started func(*http.Request) (done func(status int))
-
-	// Observe, when it is set, runs when a request goes on, after Started.
+	// Observe, when it is set, runs when a request goes on, after Start.
 	// When it returns a function, the proxy keeps a copy of the first
 	// ObserveLimit bytes of the app's response body as they stream to the
 	// client, and calls that function once, when the response is over: with
@@ -66,7 +66,13 @@ type Hooks struct {
 	Failed func(*http.Request, error)
 }
 
-// NoAnswer is the status Hooks.Started's function is given when the proxy
+// Refusal is a 503 that the proxy sends in the app's place.
+type Refusal struct {
+	RetryAfter time.Duration // sent as Retry-After, in whole seconds, rounded up
+	Reason     string        // the one line of text
+}
+
+// NoAnswer is the status Hooks.Start's function is given when the proxy
 // has no whole answer from the app: it could not reach the app, the client
 // left before the app answered, the app's answer broke off, or the app
 // switched protocols, which the proxy does not see the status of. The 502
@@ -156,7 +162,7 @@ func (x *exchange) fail(err error) {
 	}
 }
 
-// answer returns what Hooks.Started's function is given: status, the
+// answer returns what Hooks.Start's function is given: status, the
 // status the client was sent, when the exchange did not fail, and NoAnswer
 // when it did, since a 502 the client then got is the proxy's own.
 func (x *exchange) answer(status int) int {
@@ -236,9 +242,15 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if gate := h.c.Hooks.Gate; gate != nil {
-		if deny, after, reason := gate(seen); deny {
-			refuse(w, after, reason)
+	var done func(status int)
+	if start := h.c.Hooks.Start; start != nil {
+		var refused *Refusal
+		var err error
+		if done, refused, err = start(seen); err != nil {
+			return
+		}
+		if refused != nil {
+			refuse(w, refused.RetryAfter, refused.Reason)
 			return
 		}
 	}
@@ -248,10 +260,6 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	sw := &statusWriter{ResponseWriter: w}
 	x := &exchange{}
-	var done func(status int)
-	if started := h.c.Hooks.Started; started != nil {
-		done = started(seen)
-	}
 	var observed func(int, http.Header, []byte, bool)
 	if observe := h.c.Hooks.Observe; observe != nil {
 		observed = observe(seen)

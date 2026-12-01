@@ -16,7 +16,7 @@ import (
 )
 
 // production holds the numbers the image runs with.
-var production = Options{Window: 10 * time.Second, Quiet: 5 * time.Second, Cap: 10 * time.Minute, RetryAfter: 10 * time.Second}
+var production = Options{Window: 10 * time.Second, Quiet: 5 * time.Second, Cap: 10 * time.Minute, RetryAfter: 10 * time.Second, HoldWrites: 30 * time.Second}
 
 // fakeClock is a clock that moves only when the test says.
 type fakeClock struct {
@@ -1502,6 +1502,207 @@ func TestWaitRestart(t *testing.T) {
 		cancel()
 		if done, err := returned(errc); !done || err == nil {
 			t.Fatalf("WaitRestart returned %t, %v; want the context's error", done, err)
+		}
+	})
+}
+
+// started is what Start gave one request.
+type started struct {
+	done    func(int)
+	refused *Refusal
+	err     error
+}
+
+// start runs Start for a request to app on a goroutine of its own.
+func (h *harness) start(ctx context.Context, app App, method, path string) <-chan started {
+	out := make(chan started, 1)
+	go func() {
+		done, refused, err := h.c.Start(ctx, app, method, path)
+		out <- started{done, refused, err}
+	}()
+	return out
+}
+
+// startHeld is start for a POST, and checks that Start keeps the request
+// waiting.
+func (h *harness) startHeld(ctx context.Context, app App, path string) <-chan started {
+	h.t.Helper()
+	method := http.MethodPost
+	out := h.start(ctx, app, method, path)
+	select {
+	case <-h.waiting:
+	case s := <-out:
+		h.t.Fatalf("Start of %s %s %s returned %+v at once; want it to wait", app, method, path, s)
+	case <-time.After(10 * time.Second):
+		h.t.Fatalf("Start of %s %s %s never waited", app, method, path)
+	}
+	return out
+}
+
+// startNow is Start for a request that must go on at once.
+func (h *harness) startNow(app App, method, path string) func(int) {
+	h.t.Helper()
+	done, refused, err := h.c.Start(h.t.Context(), app, method, path)
+	if done == nil || refused != nil || err != nil {
+		h.t.Fatalf("Start of %s %s %s = %v, %v; want it to go on", app, method, path, refused, err)
+	}
+	return done
+}
+
+// got returns what Start gave, within a short real time, or fails.
+func got(t *testing.T, out <-chan started) started {
+	t.Helper()
+	select {
+	case s := <-out:
+		return s
+	case <-time.After(10 * time.Second):
+		t.Fatal("Start still waits")
+		return started{}
+	}
+}
+
+// stillWaits checks that Start has not returned yet.
+func stillWaits(t *testing.T, out <-chan started) {
+	t.Helper()
+	select {
+	case s := <-out:
+		t.Fatalf("Start returned %+v; want it still to wait", s)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+const (
+	csEdit = "/cdb/set-fields/1"
+	cwEdit = "/ajax/editbooks/title"
+)
+
+// TestStartKeepsWritesApart: a write to one app waits while the other
+// app's write is open, so that the two never move a book's folder at the
+// same time.
+func TestStartKeepsWritesApart(t *testing.T) {
+	t.Parallel()
+	t.Run("an 8080 write waits for Calibre-Web's, and is refused once that changed the library", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t)
+		h.running()
+		web := h.startNow(CalibreWeb, http.MethodPost, cwEdit)
+		out := h.startHeld(t.Context(), ContentServer, csEdit)
+		h.change() // Calibre-Web's edit, seen while its request is open
+		stillWaits(t, out)
+		web(http.StatusOK)
+		s := got(t, out)
+		if s.done != nil || s.err != nil || s.refused == nil || s.refused.Reason != pendingReason || s.refused.RetryAfter != production.RetryAfter {
+			t.Fatalf("Start = %+v; want a refusal, %q, after %s", s, pendingReason, production.RetryAfter)
+		}
+	})
+	t.Run("an 8080 write waits for Calibre-Web's, and goes on once that changed nothing", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t)
+		h.running()
+		web := h.startNow(CalibreWeb, http.MethodPost, cwEdit)
+		out := h.startHeld(t.Context(), ContentServer, csEdit)
+		web(http.StatusOK)
+		s := got(t, out)
+		if s.done == nil || s.refused != nil || s.err != nil {
+			t.Fatalf("Start = %+v; want it to go on", s)
+		}
+		s.done(http.StatusOK)
+		h.expect(0, 0)
+	})
+	t.Run("a Calibre-Web write waits for an 8080 write", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t)
+		h.running()
+		srv := h.startNow(ContentServer, http.MethodPost, csEdit)
+		out := h.startHeld(t.Context(), CalibreWeb, cwEdit)
+		h.change()
+		stillWaits(t, out)
+		srv(http.StatusOK)
+		s := got(t, out)
+		if s.done == nil || s.refused != nil || s.err != nil {
+			t.Fatalf("Start = %+v; want it to go on", s)
+		}
+		s.done(http.StatusOK)
+	})
+	t.Run("a write that went on counts at once: the other app's that follows waits", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t)
+		h.running()
+		for _, app := range []App{ContentServer, CalibreWeb} {
+			path, other := csEdit, cwEdit
+			if app == CalibreWeb {
+				path, other = cwEdit, csEdit
+			}
+			done := h.startNow(app, http.MethodPost, path)
+			out := h.startHeld(t.Context(), app.other(), other)
+			done(http.StatusBadRequest) // refused: no change, and no restart called for
+			s := got(t, out)
+			if s.done == nil {
+				t.Fatalf("after %s's write, Start = %+v; want it to go on", app, s)
+			}
+			s.done(http.StatusBadRequest)
+		}
+	})
+	t.Run("reads, the wrapper's export among them, and writes of the same app, never wait", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t)
+		h.running()
+		web := h.startNow(CalibreWeb, http.MethodPost, cwEdit)
+		h.startNow(ContentServer, http.MethodGet, "/ajax/books")(http.StatusOK)
+		h.startNow(ContentServer, http.MethodPost, "/cdb/cmd/export/0")(http.StatusOK)
+		h.startNow(CalibreWeb, http.MethodPost, cwEdit)(http.StatusOK)
+		web(http.StatusOK)
+		srv := h.startNow(ContentServer, http.MethodPost, csEdit)
+		h.startNow(CalibreWeb, http.MethodGet, "/book/1")(http.StatusOK)
+		h.startNow(ContentServer, http.MethodPost, csEdit)(http.StatusOK)
+		srv(http.StatusOK)
+	})
+	t.Run("a write still waiting after HoldWrites is refused", func(t *testing.T) {
+		t.Parallel()
+		for _, app := range []App{ContentServer, CalibreWeb} {
+			h := newHarness(t)
+			h.running()
+			path, other := csEdit, cwEdit
+			if app == CalibreWeb {
+				path, other = cwEdit, csEdit
+			}
+			open := h.startNow(app.other(), http.MethodPost, other)
+			out := h.startHeld(t.Context(), app, path)
+			h.clk.Advance(production.HoldWrites - time.Millisecond)
+			stillWaits(t, out)
+			h.clk.Advance(time.Millisecond)
+			s := got(t, out)
+			if s.done != nil || s.err != nil || s.refused == nil || s.refused.Reason != busyReasons[app] || s.refused.RetryAfter != production.RetryAfter {
+				t.Fatalf("%s: Start = %+v; want a refusal, %q, after %s", app, s, busyReasons[app], production.RetryAfter)
+			}
+			open(http.StatusOK)
+			// The refused write never counted: the other app's next write goes on
+			h.startNow(app.other(), http.MethodPost, other)(http.StatusOK)
+		}
+	})
+	t.Run("a write whose client leaves while it waits ends, and never counts", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t)
+		h.running()
+		web := h.startNow(CalibreWeb, http.MethodPost, cwEdit)
+		ctx, cancel := context.WithCancel(t.Context())
+		out := h.startHeld(ctx, ContentServer, csEdit)
+		cancel()
+		if s := got(t, out); s.done != nil || s.refused != nil || s.err == nil {
+			t.Fatalf("Start = %+v; want ctx's error", s)
+		}
+		web(http.StatusOK)
+		h.startNow(CalibreWeb, http.MethodPost, cwEdit)(http.StatusOK)
+	})
+	t.Run("a write waiting when the Coordinator stops goes on", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t)
+		h.running()
+		h.startNow(CalibreWeb, http.MethodPost, cwEdit)
+		out := h.startHeld(t.Context(), ContentServer, csEdit)
+		h.c.Stop()
+		if s := got(t, out); s.done == nil || s.refused != nil || s.err != nil {
+			t.Fatalf("Start = %+v; want it to go on", s)
 		}
 	})
 }

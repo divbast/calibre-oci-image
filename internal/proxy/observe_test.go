@@ -285,7 +285,7 @@ func TestFailedNotWhenClientLeft(t *testing.T) {
 	var failed []error
 	var mu sync.Mutex
 	front := httptest.NewServer(New(&Config{Target: u, Hooks: Hooks{
-		Started: func(*http.Request) func(int) { return func(int) { close(over) } },
+		Start: func(*http.Request) (func(int), *Refusal, error) { return func(int) { close(over) }, nil, nil },
 		Failed: func(_ *http.Request, err error) {
 			mu.Lock()
 			defer mu.Unlock()
