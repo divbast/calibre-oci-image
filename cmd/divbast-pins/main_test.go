@@ -518,3 +518,33 @@ func TestUsage(t *testing.T) {
 		t.Errorf("run(extra) = %d, want 2", code)
 	}
 }
+
+// TestTyFollowsPython checks ty.toml's python-version is the
+// Containerfile's Python, held by -check and written with the locks, so
+// the pull request that brings a new DHI Python minor moves it too; and a
+// repository with no ty.toml, as an app with no Python of its own, gets
+// none.
+func TestTyFollowsPython(t *testing.T) {
+	t.Parallel()
+	src, _ := servers(t)
+	dir := repo(t, requirements)
+	if code, out, errs := runIn(t, src, dir); code != 0 || strings.Contains(out, "ty.toml") {
+		t.Fatalf("generate with no ty.toml = %d, %q; stderr: %s; want 0, and no ty.toml", code, out, errs)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "ty.toml")); err == nil {
+		t.Error("generate wrote a ty.toml where there was none")
+	}
+	const ty = "[environment]\npython-version = \"3.14\"\n\n[terminal]\nerror-on-warning = true\n"
+	if err := os.WriteFile(filepath.Join(dir, "ty.toml"), []byte(ty), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, _ := runIn(t, src, dir, "-check"); code != 1 || !strings.Contains(out, "--- ty.toml") || !strings.Contains(out, `+python-version = "3.15"`) {
+		t.Errorf("-check of ty.toml on 3.14 = %d,\n%s\nwant 1 and a diff moving it to the Containerfile's 3.15", code, out)
+	}
+	if code, out, errs := runIn(t, src, dir); code != 0 || !strings.Contains(out, "wrote ty.toml") {
+		t.Fatalf("generate = %d, %q; stderr: %s; want 0, and ty.toml written", code, out, errs)
+	}
+	if got, want := read(t, dir, "ty.toml"), strings.Replace(ty, "3.14", "3.15", 1); got != want {
+		t.Errorf("ty.toml = %q, want %q", got, want)
+	}
+}

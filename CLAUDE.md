@@ -532,9 +532,11 @@ or read in upstream's source where the line says so:
 - **A yanked release is refused, unless upstream pins it with `==`**, as
   in SABnzbd's tool. A pure-Python package installs from its pure wheel,
   any other from its source release
-- **A new minor of DHI's Python moves the Python the locks target**, and
-  no post-upgrade task follows it: `-check` fails that PR, and a person
-  runs the tool
+- **A new minor of DHI's Python moves the Python the locks target**, in
+  the DHI Python PR, which runs `go run ./cmd/divbast-pins` as a
+  post-upgrade task: the locks, the wheels a build backend is locked to,
+  `cp3NN` or a stable-ABI wheel for that Python or an older one, and
+  `ty.toml`'s `python-version` all follow the Containerfile's Python
 
 ## Dependency updates
 
@@ -562,7 +564,7 @@ input and merges it once every check passes, while `CALIBRE_AUTOMERGE` is
 
 Renovate proposes no pin past `python/renovate-bounds.json`'s bounds,
 nor Cython past `renovate.json`'s own rule. A PR that moves Calibre,
-Calibre-Web, Ghostscript or a pin runs
+Calibre-Web, Ghostscript, a pin or the DHI Python runs
 `go run ./cmd/divbast-pins` as a post-upgrade task, which ci's
 `RENOVATE_ALLOWED_COMMANDS` allows, so the locks, the checksums and
 `IMAGE_PAIR` move with it. A new Calibre-Web whose requirements need a pin

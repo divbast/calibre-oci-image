@@ -35,9 +35,12 @@
 //     image checks set to the sha256 of the file its URL serves, and
 //     IMAGE_PAIR, the Calibre version and the first seven characters of
 //     Calibre-Web's commit. A checksum already set is never rewritten: one
-//     the file no longer matches is an error.
+//     the file no longer matches is an error;
+//   - ty.toml: its python-version, set to that Python, so ty checks the
+//     app's own code against the Python the image runs.
 //
-// Renovate runs it in each pull request that moves one of those pins.
+// Renovate runs it in each pull request that moves one of those pins, or
+// the DHI Python.
 // With -check it writes nothing, prints a unified diff of each file that
 // differs from what it would write, and exits 1 if any does, so CI holds
 // the locks to the pins.

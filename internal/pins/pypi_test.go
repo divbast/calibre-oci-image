@@ -134,11 +134,11 @@ func TestChooseBuildFiles(t *testing.T) {
 		"pulled/2.0":    {func() file { f := wheel("pulled-2.0-py3-none-any.whl"); f.Yanked = true; return f }()},
 	})
 	c := &PyPI{Base: srv.URL, Client: srv.Client()}
-	got, err := ChooseBuildFiles(t.Context(), c, Pinned{Name: "setuptools", Version: "82.0.1"})
+	got, err := ChooseBuildFiles(t.Context(), c, Pinned{Name: "setuptools", Version: "82.0.1"}, "3.15")
 	if err != nil || len(got.Files) != 1 || got.Files[0].Name != "setuptools-82.0.1-py3-none-any.whl" {
 		t.Errorf("ChooseBuildFiles(setuptools) = %+v, %v; want its pure wheel alone", got, err)
 	}
-	got, err = ChooseBuildFiles(t.Context(), c, Pinned{Name: "maturin", Version: "1.14.1"})
+	got, err = ChooseBuildFiles(t.Context(), c, Pinned{Name: "maturin", Version: "1.14.1"}, "3.15")
 	names := make([]string, 0, len(got.Files))
 	for _, f := range got.Files {
 		names = append(names, f.Name)
@@ -151,11 +151,11 @@ func TestChooseBuildFiles(t *testing.T) {
 	if err != nil || !slices.Equal(names, want) {
 		t.Errorf("ChooseBuildFiles(maturin) = %q, %v; want %q", names, err, want)
 	}
-	if _, err = ChooseBuildFiles(t.Context(), c, Pinned{Name: "musl-only", Version: "1.0"}); err == nil || !strings.Contains(err.Error(), "musl-only") {
+	if _, err = ChooseBuildFiles(t.Context(), c, Pinned{Name: "musl-only", Version: "1.0"}, "3.15"); err == nil || !strings.Contains(err.Error(), "musl-only") {
 		t.Errorf("ChooseBuildFiles(musl-only) = %v, want an error naming it", err)
 	}
 	// A build backend is pins.txt's alone, so a yanked one is refused
-	if _, err = ChooseBuildFiles(t.Context(), c, Pinned{Name: "pulled", Version: "2.0"}); err == nil || !strings.Contains(err.Error(), "pulled 2.0 is yanked") {
+	if _, err = ChooseBuildFiles(t.Context(), c, Pinned{Name: "pulled", Version: "2.0"}, "3.15"); err == nil || !strings.Contains(err.Error(), "pulled 2.0 is yanked") {
 		t.Errorf("ChooseBuildFiles(yanked) = %v, want an error naming it as yanked", err)
 	}
 }
@@ -185,5 +185,68 @@ func TestGetRetries(t *testing.T) {
 	}
 	if _, err = get(t.Context(), srv.Client(), srv.URL+"/missing", delays); err == nil || missing.Load() != 1 {
 		t.Errorf("get(missing) = %v after %d tries; want a 404 after 1", err, missing.Load())
+	}
+}
+
+// TestChooseBuildFilesFollowsPython checks a build backend with no pure
+// wheel is locked to the wheels of the image's own Python, which the
+// Containerfile's DHI Python names: a new Python minor, as Renovate moves
+// it, takes that Python's wheels, and an abi3 wheel for it or an older
+// Python, but never the last Python's wheels or an abi3 one for a newer
+// Python, which pip on that Python refuses.
+func TestChooseBuildFilesFollowsPython(t *testing.T) {
+	t.Parallel()
+	srv := fakePyPI(t, map[string][]file{
+		"backend/1.0": {
+			wheel("backend-1.0-cp315-cp315-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"),
+			wheel("backend-1.0-cp315-cp315-manylinux_2_17_aarch64.manylinux2014_aarch64.whl"),
+			wheel("backend-1.0-cp316-cp316-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"),
+			wheel("backend-1.0-cp316-cp316-manylinux_2_17_aarch64.manylinux2014_aarch64.whl"),
+			wheel("backend-1.0-cp312-abi3-manylinux_2_28_x86_64.whl"),
+			wheel("backend-1.0-cp317-abi3-manylinux_2_28_aarch64.whl"),
+		},
+	})
+	c := &PyPI{Base: srv.URL, Client: srv.Client()}
+	for _, tt := range []struct {
+		python string
+		want   []string
+	}{
+		{"3.15", []string{
+			"backend-1.0-cp312-abi3-manylinux_2_28_x86_64.whl",
+			"backend-1.0-cp315-cp315-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+			"backend-1.0-cp315-cp315-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+		}},
+		{"3.16", []string{
+			"backend-1.0-cp312-abi3-manylinux_2_28_x86_64.whl",
+			"backend-1.0-cp316-cp316-manylinux_2_17_aarch64.manylinux2014_aarch64.whl",
+			"backend-1.0-cp316-cp316-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+		}},
+		{"3.17", []string{
+			"backend-1.0-cp312-abi3-manylinux_2_28_x86_64.whl",
+			"backend-1.0-cp317-abi3-manylinux_2_28_aarch64.whl",
+		}},
+	} {
+		t.Run(tt.python, func(t *testing.T) {
+			t.Parallel()
+			got, err := ChooseBuildFiles(t.Context(), c, Pinned{Name: "backend", Version: "1.0"}, tt.python)
+			names := make([]string, 0, len(got.Files))
+			for _, f := range got.Files {
+				names = append(names, f.Name)
+			}
+			slices.Sort(names)
+			if err != nil || !slices.Equal(names, tt.want) {
+				t.Errorf("ChooseBuildFiles(backend, %s) = %q, %v; want %q", tt.python, names, err, tt.want)
+			}
+		})
+	}
+	// Python 3.14 has no wheel for aarch64: the cp317 abi3 wheel needs a
+	// newer Python
+	if _, err := ChooseBuildFiles(t.Context(), c, Pinned{Name: "backend", Version: "1.0"}, "3.14"); err == nil || !strings.Contains(err.Error(), "aarch64") {
+		t.Errorf("ChooseBuildFiles(backend, 3.14) = %v, want an error naming aarch64", err)
+	}
+	for _, python := range []string{"2.7", "3", "3.x", "3.15.2"} {
+		if _, err := ChooseBuildFiles(t.Context(), c, Pinned{Name: "backend", Version: "1.0"}, python); err == nil || !strings.Contains(err.Error(), "not 3.<minor>") {
+			t.Errorf("ChooseBuildFiles(backend, %q) = %v, want an error naming the Python", python, err)
+		}
 	}
 }
