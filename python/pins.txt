@@ -386,7 +386,7 @@ sphinxcontrib-serializinghtml==2.0.0
 text2digits==0.1.2
 
 # needed by py7zr 1.1.4, which requires it, though upstream's list leaves it out
-texttable==1.7.3
+texttable==1.7.4
 
 # needed by selenium 4.54.0, trio-websocket 0.12.2, which require it, though upstream's list leaves it out
 trio==0.35.0
