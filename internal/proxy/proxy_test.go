@@ -226,40 +226,54 @@ func TestReconnectBlocked(t *testing.T) {
 	}
 }
 
-func TestGate(t *testing.T) {
+// TestStart: a request Start refuses gets the proxy's own 503, with
+// Start's Retry-After and reason, and never reaches the app; one Start
+// fails, as it does when the client has gone, gets nothing and never
+// reaches the app either; one Start lets go on reaches the app, and its
+// done function is called.
+func TestStart(t *testing.T) {
 	t.Parallel()
 	b := newBackend(t)
-	var started atomic.Int32
-	var deny atomic.Bool
-	deny.Store(true)
+	var done atomic.Int32
+	var refused, failed atomic.Bool
+	refused.Store(true)
 	h := New(&Config{Target: b.target(), Hooks: Hooks{
-		Gate: func(*http.Request) (bool, time.Duration, string) {
-			return deny.Load(), 10 * time.Second, "a reload is pending"
+		Start: func(*http.Request) (func(int), *Refusal, error) {
+			switch {
+			case refused.Load():
+				return nil, &Refusal{RetryAfter: 10 * time.Second, Reason: "a reload is pending"}, nil
+			case failed.Load():
+				return nil, nil, context.Canceled
+			}
+			return func(int) { done.Add(1) }, nil, nil
 		},
-		Started: func(*http.Request) func(int) { started.Add(1); return func(int) {} },
 	}})
 	w := do(h, untrustedPeer, "POST", "http://calibre.test/x", nil)
 	if w.Code != 503 || w.Header().Get("Retry-After") != "10" ||
 		!strings.HasPrefix(w.Header().Get("Content-Type"), "text/plain") ||
 		w.Body.String() != "a reload is pending\n" {
-		t.Fatalf("denied: %d %v %q", w.Code, w.Header(), w.Body.String())
+		t.Fatalf("refused: %d %v %q", w.Code, w.Header(), w.Body.String())
 	}
-	if b.hits.Load() != 0 || started.Load() != 0 {
-		t.Fatalf("a denied request reached upstream (%d) or called Started (%d)", b.hits.Load(), started.Load())
+	refused.Store(false)
+	failed.Store(true)
+	if w := do(h, untrustedPeer, "POST", "http://calibre.test/x", nil); w.Code != 200 || w.Body.Len() != 0 {
+		t.Fatalf("failed: the client got %d %q, want nothing written", w.Code, w.Body.String())
 	}
-	deny.Store(false)
-	if w := do(h, untrustedPeer, "POST", "http://calibre.test/x", nil); w.Code != 200 || started.Load() != 1 {
-		t.Fatalf("allowed: %d, started %d", w.Code, started.Load())
+	if b.hits.Load() != 0 {
+		t.Fatalf("a refused or failed request reached upstream (%d)", b.hits.Load())
+	}
+	failed.Store(false)
+	if w := do(h, untrustedPeer, "POST", "http://calibre.test/x", nil); w.Code != 200 || b.hits.Load() != 1 || done.Load() != 1 {
+		t.Fatalf("let go on: %d, upstream got %d, done called %d", w.Code, b.hits.Load(), done.Load())
 	}
 }
 
-// TestHoldBeforeGateAndStarted: a held request is not counted as started
-// until Hold returns, and then goes through Gate before Started. PID 1's
-// restart of calibre-server waits until no request to it is open, and a
-// held request waits for that restart: counted while held, it would wait
-// for itself. A Hold that fails calls neither Gate nor Started, and
-// nothing reaches upstream.
-func TestHoldBeforeGateAndStarted(t *testing.T) {
+// TestHoldBeforeStart: a held request is not counted as started until
+// Hold returns, and then goes through Start. PID 1's restart of
+// calibre-server waits until no request to it is open, and a held request
+// waits for that restart: counted while held, it would wait for itself. A
+// Hold that fails does not call Start, and nothing reaches upstream.
+func TestHoldBeforeStart(t *testing.T) {
 	t.Parallel()
 	b := newBackend(t)
 	var mu sync.Mutex
@@ -281,13 +295,9 @@ func TestHoldBeforeGateAndStarted(t *testing.T) {
 			entered <- struct{}{}
 			return <-release
 		},
-		Gate: func(*http.Request) (bool, time.Duration, string) {
-			call("Gate")
-			return false, 0, ""
-		},
-		Started: func(*http.Request) func(int) {
-			call("Started")
-			return func(int) { call("done") }
+		Start: func(*http.Request) (func(int), *Refusal, error) {
+			call("Start")
+			return func(int) { call("done") }, nil, nil
 		},
 	}})
 	for _, fails := range []bool{false, true} {
@@ -307,7 +317,7 @@ func TestHoldBeforeGateAndStarted(t *testing.T) {
 		}
 		release <- err
 		<-answered
-		want, reached := []string{"Hold", "Gate", "Started", "done"}, int32(1)
+		want, reached := []string{"Hold", "Start", "done"}, int32(1)
 		if fails {
 			want, reached = []string{"Hold"}, 0
 		}
@@ -320,18 +330,20 @@ func TestHoldBeforeGateAndStarted(t *testing.T) {
 	}
 }
 
-func TestGateRoundsRetryAfterUp(t *testing.T) {
+func TestRefusalRoundsRetryAfterUp(t *testing.T) {
 	t.Parallel()
 	b := newBackend(t)
 	h := New(&Config{Target: b.target(), Hooks: Hooks{
-		Gate: func(*http.Request) (bool, time.Duration, string) { return true, 1500 * time.Millisecond, "wait" },
+		Start: func(*http.Request) (func(int), *Refusal, error) {
+			return nil, &Refusal{RetryAfter: 1500 * time.Millisecond, Reason: "wait"}, nil
+		},
 	}})
 	if got := do(h, untrustedPeer, "GET", "http://calibre.test/", nil).Header().Get("Retry-After"); got != "2" {
 		t.Fatalf("Retry-After = %q, want 2", got)
 	}
 }
 
-func TestStartedDone(t *testing.T) {
+func TestStartDone(t *testing.T) {
 	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusTeapot)
@@ -340,9 +352,9 @@ func TestStartedDone(t *testing.T) {
 	u, _ := url.Parse(srv.URL)
 	var statuses []int
 	var calls int
-	h := New(&Config{Target: u, Hooks: Hooks{Started: func(*http.Request) func(int) {
+	h := New(&Config{Target: u, Hooks: Hooks{Start: func(*http.Request) (func(int), *Refusal, error) {
 		calls++
-		return func(s int) { statuses = append(statuses, s) }
+		return func(s int) { statuses = append(statuses, s) }, nil, nil
 	}}})
 	w := do(h, untrustedPeer, "GET", "http://calibre.test/", nil)
 	if w.Body.String() != "short and stout" || len(statuses) != 1 || statuses[0] != http.StatusTeapot {
@@ -355,16 +367,16 @@ func TestStartedDone(t *testing.T) {
 	}
 }
 
-// doneStatus is Hooks whose Started's function sends the status it is
+// doneStatus is Hooks whose Start's function sends the status it is
 // given on the channel.
 func doneStatus() (hooks Hooks, statuses <-chan int) {
 	ch := make(chan int, 1)
-	return Hooks{Started: func(*http.Request) func(int) {
-		return func(s int) { ch <- s }
+	return Hooks{Start: func(*http.Request) (func(int), *Refusal, error) {
+		return func(s int) { ch <- s }, nil, nil
 	}}, ch
 }
 
-// gotStatus returns the status Started's function was given, waiting for
+// gotStatus returns the status Start's function was given, waiting for
 // it in real time.
 func gotStatus(t *testing.T, statuses <-chan int) int {
 	t.Helper()
@@ -372,19 +384,19 @@ func gotStatus(t *testing.T, statuses <-chan int) int {
 	case s := <-statuses:
 		return s
 	case <-time.After(10 * time.Second):
-		t.Fatal("Started's function was not called")
+		t.Fatal("Start's function was not called")
 		return 0
 	}
 }
 
-// TestStartedNoAnswer is a request the app sent no answer to, or no whole
+// TestStartNoAnswer is a request the app sent no answer to, or no whole
 // one: the client left before the app answered, the app could not be
-// reached, or its answer broke off. Started's function is given NoAnswer,
+// reached, or its answer broke off. Start's function is given NoAnswer,
 // not the proxy's own 502, since the app may have done what it was asked
 // all the same. An app that answers 502 itself has answered, and the
 // function is given its 502. The client that is still there gets 502 for
 // an app that could not be reached, as before.
-func TestStartedNoAnswer(t *testing.T) {
+func TestStartNoAnswer(t *testing.T) {
 	t.Parallel()
 	t.Run("the client leaves before the app answers", func(t *testing.T) {
 		t.Parallel()
@@ -414,7 +426,7 @@ func TestStartedNoAnswer(t *testing.T) {
 			t.Fatal("the request was answered")
 		}
 		if got := gotStatus(t, statuses); got != NoAnswer {
-			t.Errorf("Started's function was given %d, want NoAnswer (%d)", got, NoAnswer)
+			t.Errorf("Start's function was given %d, want NoAnswer (%d)", got, NoAnswer)
 		}
 	})
 	t.Run("the app cannot be reached", func(t *testing.T) {
@@ -428,7 +440,7 @@ func TestStartedNoAnswer(t *testing.T) {
 		hooks, statuses := doneStatus()
 		w := do(New(&Config{Target: u, Hooks: hooks}), untrustedPeer, http.MethodPost, "http://calibre.test/admin/book/12", nil)
 		if got := gotStatus(t, statuses); w.Code != http.StatusBadGateway || got != NoAnswer {
-			t.Errorf("the client got %d, and Started's function %d; want 502 and NoAnswer (%d)", w.Code, got, NoAnswer)
+			t.Errorf("the client got %d, and Start's function %d; want 502 and NoAnswer (%d)", w.Code, got, NoAnswer)
 		}
 	})
 	t.Run("the app's answer breaks off", func(t *testing.T) {
@@ -436,7 +448,7 @@ func TestStartedNoAnswer(t *testing.T) {
 		hooks, statuses := doneStatus()
 		do(New(&Config{Target: brokenOff(t), Hooks: hooks}), untrustedPeer, http.MethodPost, "http://calibre.test/admin/book/12", nil)
 		if got := gotStatus(t, statuses); got != NoAnswer {
-			t.Errorf("Started's function was given %d, want NoAnswer (%d)", got, NoAnswer)
+			t.Errorf("Start's function was given %d, want NoAnswer (%d)", got, NoAnswer)
 		}
 	})
 	t.Run("the app answers 502 itself", func(t *testing.T) {
@@ -448,7 +460,7 @@ func TestStartedNoAnswer(t *testing.T) {
 		hooks, statuses := doneStatus()
 		w := do(New(&Config{Target: u, Hooks: hooks}), untrustedPeer, http.MethodPost, "http://calibre.test/admin/book/12", nil)
 		if got := gotStatus(t, statuses); w.Code != http.StatusBadGateway || w.Body.String() != "the app's own 502" || got != http.StatusBadGateway {
-			t.Errorf("the client got %d %q, and Started's function %d; want the app's 502, and 502", w.Code, w.Body.String(), got)
+			t.Errorf("the client got %d %q, and Start's function %d; want the app's 502, and 502", w.Code, w.Body.String(), got)
 		}
 	})
 }
@@ -558,15 +570,15 @@ func TestStreams(t *testing.T) {
 func TestRoutedPath(t *testing.T) {
 	t.Parallel()
 	b := newBackend(t)
-	var seenGate, seenStarted []string
+	var seenHold, seenStart []string
 	h := New(&Config{Target: b.target(), Trusted: trustedNet, BlockReconnect: true, Hooks: Hooks{
-		Gate: func(r *http.Request) (bool, time.Duration, string) {
-			seenGate = append(seenGate, r.URL.Path)
-			return false, 0, ""
-		},
-		Started: func(r *http.Request) func(int) {
-			seenStarted = append(seenStarted, r.URL.Path)
+		Hold: func(r *http.Request) error {
+			seenHold = append(seenHold, r.URL.Path)
 			return nil
+		},
+		Start: func(r *http.Request) (func(int), *Refusal, error) {
+			seenStart = append(seenStart, r.URL.Path)
+			return nil, nil, nil
 		},
 	}})
 	prefix := http.Header{"X-Script-Name": {"/x"}}
@@ -580,10 +592,10 @@ func TestRoutedPath(t *testing.T) {
 	if w := do(h, untrustedPeer, "GET", "http://calibre.test/x/reconnect", prefix); w.Code != 200 {
 		t.Errorf("unlisted /x/reconnect = %d, want 200", w.Code)
 	}
-	seenGate, seenStarted = nil, nil
+	seenHold, seenStart = nil, nil
 	do(h, trustedPeer, "GET", "http://calibre.test/x/books?a=1", prefix)
-	if len(seenGate) != 1 || seenGate[0] != "/books" || len(seenStarted) != 1 || seenStarted[0] != "/books" {
-		t.Errorf("hooks saw %v and %v, want /books", seenGate, seenStarted)
+	if len(seenHold) != 1 || seenHold[0] != "/books" || len(seenStart) != 1 || seenStart[0] != "/books" {
+		t.Errorf("hooks saw %v and %v, want /books", seenHold, seenStart)
 	}
 	if b.got().Get("X-Script-Name") != "/x" {
 		t.Error("the app did not get X-Script-Name")
@@ -630,14 +642,14 @@ func TestRoutedPathLikeCalibreWeb(t *testing.T) {
 
 // TestMaxBody: a request whose Content-Length is past MaxBody gets 413
 // from the proxy, with calibre-server's own words, and reaches neither the
-// app nor Started; one at MaxBody, and a chunked one of any size, go on.
+// app nor Start; one at MaxBody, and a chunked one of any size, go on.
 func TestMaxBody(t *testing.T) {
 	t.Parallel()
 	b := newBackend(t)
 	var started atomic.Int32
 	const limit = 1000
 	h := New(&Config{Target: b.target(), MaxBody: limit, Hooks: Hooks{
-		Started: func(*http.Request) func(int) { started.Add(1); return func(int) {} },
+		Start: func(*http.Request) (func(int), *Refusal, error) { started.Add(1); return func(int) {}, nil, nil },
 	}})
 	send := func(size int64, chunked bool) *httptest.ResponseRecorder {
 		r := httptest.NewRequestWithContext(context.Background(), "POST", "http://calibre.test/cdb/add-book/1/y/a.pdf/books", &zeros{n: size})
@@ -657,7 +669,7 @@ func TestMaxBody(t *testing.T) {
 		t.Fatalf("past the limit: %d %v %q, want 413 and %q", w.Code, w.Header(), w.Body.String(), want)
 	}
 	if b.hits.Load() != 0 || started.Load() != 0 {
-		t.Fatalf("a request past the limit reached the app (%d) or called Started (%d)", b.hits.Load(), started.Load())
+		t.Fatalf("a request past the limit reached the app (%d) or called Start (%d)", b.hits.Load(), started.Load())
 	}
 	if w := send(limit, false); w.Code != http.StatusOK || b.hits.Load() != 1 {
 		t.Fatalf("at the limit: %d, %d requests reached the app, want 200 and 1", w.Code, b.hits.Load())

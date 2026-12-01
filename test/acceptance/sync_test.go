@@ -483,31 +483,43 @@ func checkLibrary(tb testing.TB, e harness.Engine, image string, books harness.M
 }
 
 // TestSimultaneousEdits edits one book's title in both apps within a
-// second, in four orders, and then with the Content Server's edit just
-// after PID 1 must have seen Calibre-Web's, which must then be refused.
-// Any edit refused got 503; the edit that was accepted is in the library,
-// the later one when both were; both apps show the same title; and
-// calibredb's check_library finds no folder that the library does not
-// name, nor any other problem. Before PID 1's next look at metadata.db,
-// within a second, a Content Server that has not yet reloaded takes an
-// edit, and the library stays whole.
+// second, in four orders; then with the Content Server's edit sent as
+// soon as Calibre-Web has answered its own; and then with it just after
+// PID 1 must have seen Calibre-Web's. Each of the last two must be
+// refused. Any edit refused got 503; the edit that was accepted is in the
+// library, the later one when both were; both apps show the same title;
+// and calibredb's check_library finds no folder that the library does not
+// name, nor any other problem.
+//
+// The Content Server first reads the book, as any use of port 8080 has it
+// do, so that it holds the library open, with the book's folder as it
+// was. Without that read it would open the library at the edit itself,
+// and see a folder that Calibre-Web had just moved. An edit it then took
+// would rename a folder that is no longer there: the book would be left
+// with an empty folder, and its file in a folder that the library does
+// not name.
 func TestSimultaneousEdits(t *testing.T) {
 	t.Parallel()
 	e, image := underTest(t)
 	orders := []struct {
 		name        string
 		server, web time.Duration // when each edit is sent
+		// answered has the Content Server's edit go as soon as Calibre-Web
+		// has answered its own, before PID 1's next 1 s look at the
+		// library. The edit must be refused
+		answered bool
 		// seen has the Content Server's edit wait until PID 1 must have
 		// seen Calibre-Web's: one of its 1 s looks after Calibre-Web
 		// answered, and so after it wrote. The edit must then be refused,
 		// and comes a little more than a second after Calibre-Web's
 		seen bool
 	}{
-		{"Calibre-Web first, the Content Server 0.3 s later", 300 * time.Millisecond, 0, false},
-		{"Calibre-Web first, the Content Server 0.9 s later", 900 * time.Millisecond, 0, false},
-		{"the Content Server first, Calibre-Web 0.5 s later", 0, 500 * time.Millisecond, false},
-		{"both at once", 0, 0, false},
-		{"Calibre-Web first, the Content Server once PID 1 has seen it", 0, 0, true},
+		{"Calibre-Web first, the Content Server 0.3 s later", 300 * time.Millisecond, 0, false, false},
+		{"Calibre-Web first, the Content Server 0.9 s later", 900 * time.Millisecond, 0, false, false},
+		{"the Content Server first, Calibre-Web 0.5 s later", 0, 500 * time.Millisecond, false, false},
+		{"both at once", 0, 0, false, false},
+		{"Calibre-Web first, the Content Server as soon as it answers", 0, 0, true, false},
+		{"Calibre-Web first, the Content Server once PID 1 has seen it", 0, 0, false, true},
 	}
 	for _, o := range orders {
 		t.Run(o.name, func(t *testing.T) {
@@ -522,6 +534,9 @@ func TestSimultaneousEdits(t *testing.T) {
 			if _, err := b.web.get(ctx, "/", nil); err != nil {
 				tb.Fatal(err)
 			}
+			if err := serverShows(ctx, b.srv, 1, syncBooks[0].Title); err != nil {
+				tb.Fatal(err)
+			}
 			srvEdit := edit{title: "Edited In The Content Server"}
 			webEdit := edit{title: "Edited In Calibre-Web"}
 			var refusal harness.Response
@@ -530,8 +545,10 @@ func TestSimultaneousEdits(t *testing.T) {
 			var wg sync.WaitGroup
 			wg.Go(func() {
 				_ = harness.Pause(ctx, time.Until(start.Add(o.server)))
-				if o.seen {
+				if o.answered || o.seen {
 					<-webDone
+				}
+				if o.seen {
 					_ = harness.Pause(ctx, time.Second+100*time.Millisecond)
 				}
 				srvEdit.sent = time.Now()
@@ -555,6 +572,9 @@ func TestSimultaneousEdits(t *testing.T) {
 			}
 			checks := harness.NewChecks(tb)
 			gap := srvEdit.sent.Sub(webEdit.sent).Abs()
+			if o.answered {
+				harness.Equal(checks, "the Content Server refuses its edit, sent once Calibre-Web had answered its own", http.StatusServiceUnavailable, srvEdit.status)
+			}
 			if o.seen {
 				harness.Equal(checks, "the Content Server refuses its edit, once PID 1 has seen Calibre-Web's", http.StatusServiceUnavailable, srvEdit.status)
 				checks.True("the two edits are sent within two seconds", gap < 2*time.Second, gap.String())

@@ -614,10 +614,53 @@ conversion can end. During the restart itself, port 8080 answers 503 to
 every request. A planned restart of the Content Server counts as healthy
 for up to 2 minutes.
 
-PID 1 sees a change at its next look, up to a second after it. In that
-second, a change made through port 8080 to a book Calibre-Web has just
-changed is not yet refused. In the image's tests the library stayed whole
-each time, and both apps showed the later change.
+A request to one app that can change the library never runs beside one
+to the other app. Each app moves a book's folder when its title or
+author changes, from where that app last saw the folder. If both apps
+moved the same folder at the same moment, the book could be left
+pointing at an empty folder, with its file in a folder Calibre no longer
+knows about. So, while one app is answering a request that can change
+the library, a request to the other app that can change it waits:
+
+- It goes on as soon as the first app has answered. Most changes take
+  well under a second.
+- If the client of the first request left before the app answered, the
+  app may still be making the change. That request then counts as
+  unanswered until the library changes, or for 10 seconds at most. When
+  it was a request to Calibre-Web, port 8080 refuses changes from that
+  moment, as after any change made in Calibre-Web.
+- If it has waited 30 seconds and the first app is still answering, as it
+  can be while a large book uploads, it is refused: `503 Service
+  Unavailable`, with `Retry-After: 10` and a one-line reason. Through
+  port 8080 the reason is "Calibre-Web is still saving a change to
+  Calibre's library; changes here are paused, try again in 10 seconds."
+  Through port 8083 it is "Calibre's Content Server is still saving a
+  change to the library; changes here are paused, try again in 10
+  seconds."
+- Waiting requests do not go on in the order they came: when the first
+  app has answered, any one of them may go first. None waits more than
+  30 seconds.
+- A request that only reads never waits for this, and neither does the
+  Content Server's check on a running conversion.
+
+When Calibre-Web has answered a request that can change the library, PID
+1 looks at the library at once, before a change through port 8080 can go
+on. If Calibre-Web changed it, port 8080 refuses changes from that
+moment, with the 503 described above, until the Content Server has
+restarted.
+
+This covers requests only. Calibre-Web also changes the library on its
+own, with no request open: a conversion it runs in the background, such
+as the KEPUBs it makes for a Kobo, adds a new format. PID 1 sees such a
+change at its next look, up to a second later, and in that second a
+change through port 8080 still goes through. A conversion writes its new
+file into the folder the book had when the conversion was asked for. If
+a change through port 8080 renames that folder while the conversion
+runs, the conversion fails, Calibre-Web lists it as a failed task, and
+the book keeps its other files. If the rename comes in the moment after
+the new file is written but before Calibre-Web records it, the new
+format is recorded under a file name that the folder does not hold, so
+neither app can open that format.
 
 Calibre allows one program to open a library at a time, and the Content
 Server has it open. So Calibre-Web's calls to Calibre's `calibredb`,
