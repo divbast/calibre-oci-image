@@ -393,7 +393,7 @@
       "allowedVersions": "<2025.4.16,>=2020.1.16"
     },
     {
-      "description": "httpcore: httpx 0.28.1 requires ==1.*.",
+      "description": "httpcore: httpx 0.29.0 requires ==1.*.",
       "matchManagers": [
         "custom.regex"
       ],
