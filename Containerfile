@@ -36,7 +36,7 @@ ARG KEPUBIFY_COMMIT=29f338fe1239f3aa61e9df606fe3c5b9bda30362
 # version is also the Python the locks are generated for. CI verifies its
 # signature by Docker before anything is built, as it does every stage's
 # image below.
-ARG RUNTIME_IMAGE=dhi.io/python:3.15.2-debian13@sha256:41eb92496c2685833535984843c609368fa6e2b98dade88056ba425850288ba8
+ARG RUNTIME_IMAGE=dhi.io/python:3.15.2-debian13@sha256:e8b42dfa624fca10140536ae2244c711c772f8fd03ee2f860bfb482299a05f1d
 
 FROM ${RUNTIME_IMAGE} AS runtime
 
@@ -50,7 +50,7 @@ FROM ${RUNTIME_IMAGE} AS runtime
 # tarball, gpgv for the bundle's signature, and the headers that
 # ImageMagick, Ghostscript and the Python packages with C code build
 # against. Python's headers come with the image.
-FROM dhi.io/python:3.15.2-debian13-dev@sha256:0502331366cd0ef7305342c62adbf1a7c4ece5fc0681afe7f0b8b80e0e65b350 AS toolchain
+FROM dhi.io/python:3.15.2-debian13-dev@sha256:f1e7def2527bba3205749c11b13b401c5ec2e0bd3ef91f71be380c0e64a95ae0 AS toolchain
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN rm /etc/apt/sources.list.d/debian.sources \
     && apt-get update \
