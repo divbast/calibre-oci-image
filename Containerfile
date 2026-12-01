@@ -94,11 +94,19 @@ RUN install -d /usr/local/bin && cat >/usr/local/bin/check-elf <<'EOF' && chmod 
 #!/bin/bash
 set -euo pipefail
 bin=$1
-readelf -h "${bin}" | grep -q 'Type: *DYN' || { echo "ERROR: ${bin} is not position-independent" >&2; exit 1; }
-readelf -d "${bin}" | grep -Eq 'BIND_NOW|FLAGS_1.* NOW' || { echo "ERROR: ${bin} is not bound at load (BIND_NOW)" >&2; exit 1; }
-readelf -lW "${bin}" | grep -q GNU_RELRO || { echo "ERROR: ${bin} has no RELRO segment" >&2; exit 1; }
+# Each command's output is read to the end before it is matched: grep -q
+# stops at the first match, and under pipefail the command it leaves
+# writing can fail the pipeline at random. A command that fails leaves
+# its output empty, so the check fails as it did.
+hdr=$(readelf -h "${bin}") || hdr=
+grep -q 'Type: *DYN' <<<"${hdr}" || { echo "ERROR: ${bin} is not position-independent" >&2; exit 1; }
+dyn=$(readelf -d "${bin}") || dyn=
+grep -Eq 'BIND_NOW|FLAGS_1.* NOW' <<<"${dyn}" || { echo "ERROR: ${bin} is not bound at load (BIND_NOW)" >&2; exit 1; }
+seg=$(readelf -lW "${bin}") || seg=
+grep -q GNU_RELRO <<<"${seg}" || { echo "ERROR: ${bin} has no RELRO segment" >&2; exit 1; }
 for lib in $(readelf -d "${bin}" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p'); do
-    if ! find /runtime -name "${lib}" -print -quit | grep -q .; then
+    found=$(find /runtime -name "${lib}" -print -quit) || found=
+    if [[ -z "${found}" ]]; then
         echo "ERROR: ${bin} needs ${lib}, which the runtime image does not ship" >&2
         exit 1
     fi
@@ -724,7 +732,8 @@ RUN while read -r f; do \
     while IFS= read -r -d '' f; do \
         cmp -s -n 4 "${f}" /tmp/elf || continue; \
         [[ "$(readelf -h "${f}" | sed -n 's/^ *Machine: *//p')" == "${machine}" ]] || continue; \
-        readelf -d "${f}" 2>/dev/null | grep -q '(NEEDED)' || continue; \
+        dyn=$(readelf -d "${f}" 2>/dev/null) || dyn=; \
+        [[ "${dyn}" == *"(NEEDED)"* ]] || continue; \
         path=${f#/check}; \
         if [[ -n "${skip[${path#/opt/calibre/}]:-}" ]]; then \
             left=$((left + 1)); \
