@@ -1022,10 +1022,9 @@ func TestCutOffEditCounts(t *testing.T) {
 // that restart's start, bring the next restart only Quiet after the start.
 func TestHoldExportOnly(t *testing.T) {
 	t.Parallel()
-	opts := reload.Options{Window: 10 * time.Second, Quiet: 5 * time.Second, Cap: 10 * time.Minute, RetryAfter: 10 * time.Second}
 	clk := &manualClock{now: time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC), armed: make(chan time.Time, 64)}
 	rl := &countingReloader{restarted: make(chan struct{}, 8)}
-	c := reload.New(clk, rl, opts)
+	c := reload.New(clk, rl, reloadOptions)
 	t.Cleanup(c.Stop)
 	for _, app := range []reload.App{reload.ContentServer, reload.CalibreWeb} {
 		c.Accepting(app, c.Started(app))
@@ -1086,7 +1085,7 @@ func TestHoldExportOnly(t *testing.T) {
 	}
 
 	clk.Advance(time.Second)
-	paced := clk.Now().Add(opts.Quiet - time.Second) // Quiet after the restart's start
+	paced := clk.Now().Add(reloadOptions.Quiet - time.Second) // Quiet after the restart's start
 	for drained := false; !drained; {
 		select {
 		case <-clk.armed: // the timers set before
@@ -1111,7 +1110,7 @@ func TestHoldExportOnly(t *testing.T) {
 	if got := rl.restarts.Load(); got != 1 {
 		t.Fatalf("an export 1 s after the restart's start: %d restarts, want still 1", got)
 	}
-	clk.Advance(opts.Quiet - time.Second)
+	clk.Advance(reloadOptions.Quiet - time.Second)
 	select {
 	case <-rl.restarted:
 	case err := <-again:

@@ -101,7 +101,7 @@ type Options struct {
 	RetryAfter time.Duration
 	// HoldWrites is the longest a request that can change the library
 	// waits, in Start, while the other app has one open, before it is
-	// refused.
+	// refused. Zero refuses such a request as soon as it would wait.
 	HoldWrites time.Duration
 }
 
@@ -165,6 +165,7 @@ type Coordinator struct {
 	hurryAt      time.Time     // from when it may: Quiet after calibre-server's latest start
 	held         chan struct{} // closed when the held requests may go on; nil while none waits
 	writesOver   chan struct{} // closed when a write ends, for the writes Start holds; nil while none waits
+	changes      int           // how many changes DBChanged has been told of
 	timer        Timer
 	timerAt      time.Time
 	timerGen     int // the latest timer's number; an earlier one firing late leaves it be
@@ -181,6 +182,11 @@ type appState struct {
 	loadedAt  time.Time // when its latest start, or reload, began
 	reloading bool      // a reconnect of Calibre-Web is under way
 	ownUntil  time.Time // when its own start, or reload, ends
+	// A write the app sent no answer to may still be under way in the app,
+	// so Start counts it as open until the library changes after it ended
+	// (changes is past lingerAt), or until lingerUntil, Window after.
+	lingerUntil time.Time
+	lingerAt    int
 }
 
 // job is a conversion calibre-server runs.
@@ -345,6 +351,11 @@ func (c *Coordinator) RequestStarted(app App, method, path string) (done func(st
 // could move a folder the other has just moved, and leave the book's
 // files in a folder the library does not name.
 //
+// A write the other app sent no answer to counts as open until the library
+// changes after it ended, or until Window after it ended: its client left
+// first, and the app may still be at it. A conversion's status poll to
+// the Content Server never waits.
+//
 // Start returns a Refusal when Gate would refuse the request, also after
 // it has waited, since the write it waited for may have called for a
 // restart of calibre-server; and when it has waited HoldWrites and the
@@ -359,6 +370,9 @@ func (c *Coordinator) RequestStarted(app App, method, path string) (done func(st
 // for it.
 func (c *Coordinator) Start(ctx context.Context, app App, method, path string) (done func(status int), refused *Refusal, err error) {
 	writes := Mutating(app, method, path)
+	// A conversion's status poll is let through as the gate lets it, so
+	// that the conversion can end
+	holds := writes && (app != ContentServer || !isStatusPoll(method, path))
 	var (
 		expired <-chan struct{}
 		timer   Timer
@@ -370,12 +384,18 @@ func (c *Coordinator) Start(ctx context.Context, app App, method, path string) (
 		}
 	}()
 	c.mu.Lock()
-	for {
-		if deny, after, why := c.gate(app, method, path); deny {
-			c.mu.Unlock()
-			return nil, &Refusal{RetryAfter: after, Reason: why}, nil
+	for waited := false; ; waited = true {
+		wait := !c.stopped && holds && c.writing(app.other(), c.clk.Now())
+		// The gate is asked before the first wait and once the wait is
+		// over, not between: what it says while the other app's write
+		// still counts as open may change before it ends
+		if !wait || !waited {
+			if deny, after, why := c.gate(app, method, path); deny {
+				c.mu.Unlock()
+				return nil, &Refusal{RetryAfter: after, Reason: why}, nil
+			}
 		}
-		if c.stopped || !writes || c.apps[app.other()].writes == 0 {
+		if !wait {
 			break
 		}
 		if late {
@@ -427,6 +447,9 @@ func (c *Coordinator) count(app App, writes bool) (done func(status int)) {
 				if status < http.StatusBadRequest { // 0, no answer, among them
 					a.wroteAt = now
 				}
+				if status == noAnswer {
+					c.linger(app, now)
+				}
 				c.writeEnded()
 			}
 			acts := c.step(now)
@@ -434,6 +457,42 @@ func (c *Coordinator) count(app App, writes bool) (done func(status int)) {
 			c.do(acts)
 		})
 	}
+}
+
+// noAnswer is the status a request's done function is given when its app
+// sent no answer: the proxy's NoAnswer.
+const noAnswer = 0
+
+// linger has Start count a write to app that its app sent no answer to as
+// open, from now until the library next changes, or until Window has
+// passed. One to Calibre-Web also calls for calibre-server's restart at
+// once: the change it may still make would, and until then 8080 must
+// refuse writes. The caller holds the lock.
+func (c *Coordinator) linger(app App, now time.Time) {
+	a := &c.apps[app]
+	a.lingerUntil, a.lingerAt = now.Add(c.o.Window), c.changes
+	c.clk.AfterFunc(c.o.Window, c.lingerOver)
+	if app == CalibreWeb {
+		if !c.want[ContentServer] {
+			c.want[ContentServer], c.since[ContentServer] = true, now
+		}
+		c.quiet, c.quietAt = false, now.Add(c.o.Quiet)
+	}
+}
+
+// lingerOver lets each held write look again once a write that its app
+// sent no answer to stops counting as open.
+func (c *Coordinator) lingerOver() {
+	c.mu.Lock()
+	c.writeEnded()
+	c.mu.Unlock()
+}
+
+// writing reports whether app has a write open at now, for Start. The
+// caller holds the lock.
+func (c *Coordinator) writing(app App, now time.Time) bool {
+	a := &c.apps[app]
+	return a.writes > 0 || (now.Before(a.lingerUntil) && a.lingerAt == c.changes)
 }
 
 // writeEnded lets each write that Start holds look again. The caller
@@ -478,6 +537,14 @@ func (c *Coordinator) WrapperStarted() (done func()) {
 func (c *Coordinator) DBChanged(at time.Time) {
 	c.mu.Lock()
 	now := c.clk.Now()
+	lingered := false
+	for app := range c.apps {
+		lingered = lingered || (c.apps[app].writes == 0 && c.writing(App(app), now))
+	}
+	c.changes++
+	if lingered {
+		c.writeEnded() // a write its app sent no answer to no longer counts
+	}
 	c.prune(now)
 	own := c.own(at)
 	editors := c.editors(at, own)

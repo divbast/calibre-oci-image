@@ -335,10 +335,6 @@ func TestRefusedWriteNotAnEdit(t *testing.T) {
 	}
 }
 
-// noAnswer is the status a request is over with when its app sent no
-// answer: the proxy's NoAnswer.
-const noAnswer = 0
-
 // TestNoAnswerStillAnEdit is an edit in Calibre-Web that its app sent no
 // answer to, since its client left first: Calibre-Web goes on, and changes
 // the library 200 ms after the request is over. The request counts as a
@@ -1705,4 +1701,166 @@ func TestStartKeepsWritesApart(t *testing.T) {
 			t.Fatalf("Start = %+v; want it to go on", s)
 		}
 	})
+}
+
+// TestNoAnswerWriteStaysOpen: a write whose client left before its app
+// answered may still be under way in the app, so it still counts as open
+// for Start until the library changes after it ended, or until Window has
+// passed since. A Calibre-Web write that ends that way also calls for
+// calibre-server's restart at once, as a change would.
+func TestNoAnswerWriteStaysOpen(t *testing.T) {
+	t.Parallel()
+	t.Run("Calibre-Web's: 8080 refuses at once, and a held 8080 write waits for the change", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t)
+		h.running()
+		web := h.startNow(CalibreWeb, http.MethodPost, cwEdit)
+		out := h.startHeld(t.Context(), ContentServer, csEdit)
+		web(noAnswer)
+		if deny, _, why := h.c.Gate(ContentServer, http.MethodPost, csEdit); !deny || why != pendingReason {
+			t.Errorf("right after, the next 8080 edit: refused %t (%q), want %q", deny, why, pendingReason)
+		}
+		h.clk.Advance(200 * time.Millisecond)
+		stillWaits(t, out)
+		h.change() // Calibre-Web's edit, made after its client left
+		s := got(t, out)
+		if s.done != nil || s.refused == nil || s.refused.Reason != pendingReason {
+			t.Fatalf("Start = %+v; want a refusal, %q", s, pendingReason)
+		}
+		h.clk.Advance(time.Minute)
+		h.expect(0, 1)
+	})
+	t.Run("Calibre-Web's, with no change: the held 8080 write waits Window, then is refused", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t)
+		h.running()
+		web := h.startNow(CalibreWeb, http.MethodPost, cwEdit)
+		out := h.startHeld(t.Context(), ContentServer, csEdit)
+		web(noAnswer)
+		h.clk.Advance(production.Window - time.Millisecond)
+		stillWaits(t, out)
+		h.clk.Advance(time.Millisecond)
+		s := got(t, out)
+		if s.done != nil || s.refused == nil {
+			t.Fatalf("Start = %+v; want a refusal", s)
+		}
+	})
+	t.Run("calibre-server's: a held Calibre-Web write waits for the change", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t)
+		h.running()
+		srv := h.startNow(ContentServer, http.MethodPost, csEdit)
+		out := h.startHeld(t.Context(), CalibreWeb, cwEdit)
+		srv(noAnswer)
+		h.clk.Advance(time.Second)
+		stillWaits(t, out)
+		h.change()
+		if s := got(t, out); s.done == nil || s.refused != nil || s.err != nil {
+			t.Fatalf("Start = %+v; want it to go on", s)
+		}
+	})
+	t.Run("calibre-server's, with no change: a held Calibre-Web write goes on after Window", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t)
+		h.running()
+		srv := h.startNow(ContentServer, http.MethodPost, csEdit)
+		out := h.startHeld(t.Context(), CalibreWeb, cwEdit)
+		srv(noAnswer)
+		h.clk.Advance(production.Window - time.Millisecond)
+		stillWaits(t, out)
+		h.clk.Advance(time.Millisecond)
+		if s := got(t, out); s.done == nil || s.refused != nil || s.err != nil {
+			t.Fatalf("Start = %+v; want it to go on", s)
+		}
+	})
+	t.Run("a change seen before it ended does not end it", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t)
+		h.running()
+		srv := h.startNow(ContentServer, http.MethodPost, csEdit)
+		out := h.startHeld(t.Context(), CalibreWeb, cwEdit)
+		h.change()
+		srv(noAnswer)
+		stillWaits(t, out)
+		h.clk.Advance(production.Window)
+		if s := got(t, out); s.done == nil {
+			t.Fatalf("Start = %+v; want it to go on", s)
+		}
+	})
+	t.Run("a write that starts after it waits too", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t)
+		h.running()
+		h.startNow(ContentServer, http.MethodPost, csEdit)(noAnswer)
+		out := h.startHeld(t.Context(), CalibreWeb, cwEdit)
+		h.change()
+		if s := got(t, out); s.done == nil {
+			t.Fatalf("Start = %+v; want it to go on", s)
+		}
+	})
+}
+
+// TestStatusPollNotHeld: 8080's conversion status polls are never held,
+// as the gate lets them through, so that a conversion can end.
+func TestStatusPollNotHeld(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.running()
+	web := h.startNow(CalibreWeb, http.MethodPost, cwEdit)
+	defer web(http.StatusOK)
+	select {
+	case s := <-h.start(t.Context(), ContentServer, http.MethodPost, "/conversion/status/5"):
+		if s.done == nil || s.refused != nil || s.err != nil {
+			t.Fatalf("Start = %+v; want it to go on", s)
+		}
+		s.done(http.StatusOK)
+	case <-h.waiting:
+		t.Fatal("a status poll waits for Calibre-Web's write")
+	}
+}
+
+// TestHeldWriteWokenWaitsAgain: a held write that wakes as another write
+// ends, while the write it waits for is still open, waits again.
+func TestHeldWriteWokenWaitsAgain(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.running()
+	first := h.startNow(CalibreWeb, http.MethodPost, cwEdit)
+	second := h.startNow(CalibreWeb, http.MethodPost, cwEdit)
+	out := h.startHeld(t.Context(), ContentServer, csEdit)
+	first(http.StatusBadRequest)
+	select {
+	case <-h.waiting: // it woke, looked again, and waits once more
+	case s := <-out:
+		t.Fatalf("Start returned %+v while Calibre-Web's second write is open", s)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the held write did not wake to look again")
+	}
+	stillWaits(t, out)
+	second(http.StatusBadRequest)
+	if s := got(t, out); s.done == nil {
+		t.Fatalf("Start = %+v; want it to go on", s)
+	}
+}
+
+// TestHeldWriteFindsRestart: a held 8080 write whose second look at the
+// gate finds calibre-server restarting is refused as every request then
+// is. The restart comes while it waits: Calibre-Web's write changes the
+// library, the library goes quiet, and calibre-server, which has no
+// request open, restarts while Calibre-Web's write is still open.
+func TestHeldWriteFindsRestart(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.running()
+	web := h.startNow(CalibreWeb, http.MethodPost, cwEdit)
+	out := h.startHeld(t.Context(), ContentServer, csEdit)
+	h.change()
+	h.clk.Advance(production.Quiet)
+	h.expect(0, 1)
+	stillWaits(t, out)
+	web(http.StatusOK)
+	s := got(t, out)
+	if s.done != nil || s.refused == nil || s.refused.Reason != runningReason {
+		t.Fatalf("Start = %+v; want a refusal, %q", s, runningReason)
+	}
 }
