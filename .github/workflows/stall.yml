@@ -26,7 +26,7 @@ concurrency:
 jobs:
   stall:
     name: stall
-    uses: divbast/ci/.github/workflows/stall.yml@76880ce7a0ec6f82f2056d1078847b473932c32a # v5.10.0
+    uses: divbast/ci/.github/workflows/stall.yml@1c947f6094da13ce5ed4e26122ed2e010cd6fb45 # v5.13.0
     with:
       published: ghcr.io/divbast/calibre:latest
     # Everything stall.yml's job asks for, slots or not: a called job that
