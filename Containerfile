@@ -60,7 +60,7 @@ RUN rm /etc/apt/sources.list.d/debian.sources \
         curl=8.14.1-2+deb13u7+dhi1 \
         g++=4:14.2.0-1+deb13u0+dhi0 \
         gcc=4:14.2.0-1+deb13u0+dhi0 \
-        git=1:2.47.3-0+deb13u1+dhi3 \
+        git=1:2.47.3-0+deb13u1+dhi4 \
         gpg=2.4.7-21+deb13u1+dhi5 \
         gpg-agent=2.4.7-21+deb13u1+dhi5 \
         gpgv=2.4.7-21+deb13u1+dhi5 \
