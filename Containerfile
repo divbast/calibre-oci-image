@@ -73,7 +73,7 @@ RUN rm /etc/apt/sources.list.d/debian.sources \
         libopenjp2-7-dev=2.5.3-2.1~deb13u2+dhi3 \
         libpng-dev=1.6.48-1+deb13u6+dhi0 \
         libsasl2-dev=2.1.28+dfsg1-9+deb13u0+dhi2 \
-        libssl-dev=3.5.9-1~deb13u1+dhi2 \
+        libssl-dev=3.5.9-1~deb13u1+dhi3 \
         libtiff-dev=4.7.0-3+deb13u3+dhi3 \
         libwebp-dev=1.5.0-0.1+deb13u0+dhi0 \
         libxml2-dev=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi3 \
