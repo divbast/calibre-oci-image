@@ -16,7 +16,7 @@
 "aqua:casey/just" = "1.59.0"
 
 "aqua:suzuki-shunsuke/pinact" = "5.0.2"
-"aqua:aquasecurity/trivy" = "0.76.2"
+"aqua:aquasecurity/trivy" = "0.77.0"
 # For divbast-scan, in app-check.yml's scan job: grype scans an image
 # whose base says ID=dhi, Docker's own model, which Trivy cannot read
 "aqua:anchore/grype" = "0.122.1"
