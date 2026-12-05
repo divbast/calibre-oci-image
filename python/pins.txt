@@ -320,7 +320,7 @@ pysocks==1.7.1
 python-dotenv==1.2.4
 
 # needed by comicapi 3.2.0, levenshtein 0.27.5, which require it, though upstream's list leaves it out
-rapidfuzz==3.14.6
+rapidfuzz==3.14.7
 
 # needed by goodreads 0.3.2, which requires it, though upstream's list leaves it out
 rauth==0.7.3
