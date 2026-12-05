@@ -378,8 +378,8 @@ pyyaml==6.0.4 \
     --hash=sha256:e24bf71af8a432d7808fabff134d38dfe16d3cbb41f2873bb4b1e42422de0a1a
 
 # pins.txt: needed by comicapi 3.2.0, levenshtein 0.27.5, which require it, though upstream's list leaves it out; built from source
-rapidfuzz==3.14.6 \
-    --hash=sha256:e13a8160d017b499ec7a2fa9d0ce1ae2e7377080815785819f966fb235d4eb60
+rapidfuzz==3.14.7 \
+    --hash=sha256:a4d1f23f117ba0a74ad0fa68451fe0b823900554231370b9d1e6d5fb2642deec
 
 # pins.txt: upstream leaves it unpinned (>=3.2,<5.0)
 rarfile==4.5 \
