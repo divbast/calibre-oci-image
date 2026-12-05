@@ -269,7 +269,7 @@ nose==1.3.7
 oauthlib==4.0.1
 
 # needed by google-api-core 2.44.0, which requires it, though upstream's list leaves it out
-opentelemetry-api==1.45.2
+opentelemetry-api==1.45.3
 
 # needed by flask-limiter 4.1.1, which requires it, though upstream's list leaves it out
 ordered-set==4.1.0
