@@ -3,9 +3,9 @@
 # Do not edit it: change the pins, then run go run ./cmd/divbast-pins again.
 
 # pins.txt: builds levenshtein, rapidfuzz from source
-cmake==4.4.5 \
-    --hash=sha256:25fc8469e67857124ef10c002331c0ab416eb7b8d9e1d6e4c58e84e730013ece \
-    --hash=sha256:85625a9b6d5e88ff99c7eb79123d85570844e77ac076366cf75c609cc0b1b579
+cmake==4.5.1 \
+    --hash=sha256:05f9049726eea26e73392069898c454035e0e27b81a0b17bbaab92250e38fe08 \
+    --hash=sha256:6254189b778313382cc47450733602c4d9865e618a643a675277ac94f62fc300
 
 # pins.txt: builds faust-cchardet, gevent, lxml, pyyaml from source
 cython==3.2.9 \
