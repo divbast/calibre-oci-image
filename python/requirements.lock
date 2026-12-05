@@ -146,8 +146,8 @@ google-api-python-client==2.202.0 \
     --hash=sha256:aaa90064c9bb642ff1d065b22ca8958a2cb6e345909cefe70d0e5452fc50e08b
 
 # pins.txt: needed by google-api-core 2.44.0, google-api-python-client 2.202.0, google-auth-httplib2 0.4.4, google-auth-oauthlib 1.5.0, which require it, though upstream's list leaves it out
-google-auth==2.63.1 \
-    --hash=sha256:3c977ca57114a302c2589f3a24be7ca1b6862d30da7619f4230a78809f58a0e9
+google-auth==2.63.2 \
+    --hash=sha256:8852a13253101ef232337e143f1b1cf6d8e8c7b6c445bf72c08ed982063f1708
 
 # pins.txt: needed by google-api-python-client 2.202.0, which requires it, though upstream's list leaves it out
 google-auth-httplib2==0.4.4 \
