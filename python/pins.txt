@@ -152,7 +152,7 @@ SQLAlchemy==2.1.9
 SQLAlchemy-Utils==0.43.0
 
 # upstream leaves it unpinned: tornado>=6.6.1,<6.7
-tornado==6.6.1
+tornado==6.6.2
 
 # upstream leaves it unpinned: unidecode>=0.04.19,<1.5.0
 unidecode==1.4.0

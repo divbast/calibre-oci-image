@@ -498,8 +498,8 @@ texttable==1.7.4 \
     --hash=sha256:3ec756f1e7ecec163cbe17ccae24de1f39f3078c0bef6d331b709f42b543e23a
 
 # pins.txt: upstream leaves it unpinned (>=6.6.1,<6.7); built from source
-tornado==6.6.1 \
-    --hash=sha256:28e6311402af59c8b02e3fa0f5e7d8eb465b25081381803b127d97e6a4395d5a
+tornado==6.6.2 \
+    --hash=sha256:1e33a35c0c4add27f741305ba03a8730db5d15d2198c7bb85101843822bd1595
 
 # pins.txt: needed by selenium 4.54.0, trio-websocket 0.12.2, which require it, though upstream's list leaves it out
 trio==0.35.0 \
