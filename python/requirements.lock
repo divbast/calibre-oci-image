@@ -218,8 +218,8 @@ jsonschema-specifications==2025.9.1 \
     --hash=sha256:98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe
 
 # pins.txt: needed by python-levenshtein 0.27.5, which requires it, though upstream's list leaves it out; built from source
-levenshtein==0.27.5 \
-    --hash=sha256:22021caf5867a46fae5ab927bbdcb430599d7e5ee3898449cbbe430ff07b7d08
+levenshtein==0.27.6 \
+    --hash=sha256:3de67a36401021ecb959333b98d5661b049cf85db31ca629898e3469af21da4a
 
 # pins.txt: needed by flask-limiter 4.1.1, which requires it, though upstream's list leaves it out
 limits==5.8.0 \
