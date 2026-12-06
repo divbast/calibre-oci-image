@@ -437,7 +437,7 @@ zope-event==6.2
 zope-interface==8.7
 
 # builds levenshtein, rapidfuzz from source
-cmake==4.4.5
+cmake==4.5.1
 
 # builds faust-cchardet, gevent, lxml, pyyaml from source
 cython==3.2.9
