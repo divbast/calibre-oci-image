@@ -40,7 +40,7 @@ concurrency:
 jobs:
   check:
     name: check
-    uses: divbast/ci/.github/workflows/app-check.yml@c186ceaf2168d0bebc519efe615d268ca4e25d74 # v5.24.0
+    uses: divbast/ci/.github/workflows/app-check.yml@1711b565139f7128cde74f0aaa165d37753be233 # v5.26.0
     with:
       # The DHI login, without which dhi.io answers nothing: the lint and
       # the build log in with it to read a Containerfile's Docker Hardened
@@ -84,7 +84,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main'
       && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    uses: divbast/ci/.github/workflows/app-publish.yml@c186ceaf2168d0bebc519efe615d268ca4e25d74 # v5.24.0
+    uses: divbast/ci/.github/workflows/app-publish.yml@1711b565139f7128cde74f0aaa165d37753be233 # v5.26.0
     with:
       image: ghcr.io/divbast/calibre
       version-arg: CALIBRE_VERSION
