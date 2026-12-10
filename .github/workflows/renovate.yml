@@ -45,7 +45,8 @@ jobs:
     with:
       automerge: ${{ vars.CALIBRE_AUTOMERGE == 'enabled' }}
       # The DHI login, without which dhi.io answers nothing: Renovate looks
-      # up the pins of Docker Hardened Images with it. An app whose
+      # up the pins of Docker Hardened Images with it, and divbast-apt-lock
+      # pulls the images it resolves apt.lock.json in. An app whose
       # divbast/infra entry has no dhi = true reads both empty, and
       # Renovate runs with no host rule.
       dhi-username: ${{ vars.DHI_USERNAME }}

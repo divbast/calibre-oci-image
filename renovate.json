@@ -64,14 +64,6 @@
       "managerFilePatterns": ["/^python/pins\\.txt$/"],
       "matchStrings": ["(?<depName>[A-Za-z0-9][A-Za-z0-9._-]*)==(?<currentValue>\\S+)"],
       "datasourceTemplate": "pypi"
-    },
-    {
-      "customType": "regex",
-      "description": "The packages the Containerfile's toolchain and runtimelibs stages install, each pinned name=version on a line of its own, to Docker Hardened Images' own build: from DHI's own Debian repository, the one those stages' apt reads alone, whose amd64 and arm64 indexes carry the same versions. Most end +dhiN; DHI's own packages, such as rustc and cargo, do not. DHI deletes a superseded build, so a pin left behind fails the build until this moves it.",
-      "managerFilePatterns": ["/^Containerfile$/"],
-      "matchStrings": [" (?<depName>[a-z0-9][a-z0-9.+-]*)=(?<currentValue>[0-9][^\\s=;]*) \\\\"],
-      "datasourceTemplate": "deb",
-      "registryUrlTemplate": "https://dhi.io/deb/debian/main?suite=trixie&components=main&binaryArch=amd64"
     }
   ],
   "packageRules": [
@@ -158,14 +150,6 @@
       "matchDatasources": ["pypi"],
       "matchPackageNames": ["cython"],
       "allowedVersions": "<3.3"
-    },
-    {
-      "description": "The packages the toolchain and runtimelibs stages install move together, in one pull request, and merge once every check passes.",
-      "matchManagers": ["custom.regex"],
-      "matchDatasources": ["deb"],
-      "groupName": "DHI build packages",
-      "commitMessagePrefix": "build:",
-      "automerge": true
     }
   ]
 }

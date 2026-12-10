@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# The Debian packages the Containerfile's build stages install or download
+# from Docker Hardened Images' own repository, each the root of a stage, as
+# name=version. divbast/ci's divbast-apt-lock resolves every stage, for
+# amd64 and arm64, into apt.lock.json, each package at its exact build and
+# with its .deb's sha256, and each stage installs or downloads exactly
+# that list with ci's apt-locked. After any change here, run
+# `go -C .ci run ./cmd/divbast-apt-lock -C ..` with DHI_USERNAME and
+# DHI_TOKEN set; `just lint` fails until the lock is apt.toml's. Renovate
+# moves the roots, the images and the index date, and regenerates the lock
+# in the same pull request. Each image must be its stage's FROM.
+
+[index]
+url = "https://dhi.io/deb/debian/main"
+suite = "trixie"
+date = "20261210121254"
+
+# The tools every build stage uses: SABnzbd's set, with xz for Calibre's
+# bundle and Ghostscript's tarball, gpgv for the bundle's signature, and
+# the headers that ImageMagick, Ghostscript and the Python packages with C
+# code build against. libssl3t64 is libssl-dev's, and libcurl4t64 curl's,
+# each at the exact version the other names: the -dev image has an older
+# build of libssl3t64 installed, which apt would otherwise keep and so
+# refuse libssl-dev, and apt does not go back to an older build of a
+# dependency to meet an exact one. Renovate moves each pair in one pull
+# request.
+[[stage]]
+name = "toolchain"
+image = "dhi.io/python:3.15.2-debian13-dev@sha256:f1e7def2527bba3205749c11b13b401c5ec2e0bd3ef91f71be380c0e64a95ae0"
+kind = "install"
+packages = [
+  "binutils=2.44-3+deb13u0+dhi10",
+  "cargo=1.100.1-0",
+  "curl=8.14.1-2+deb13u7+dhi1",
+  "g++=4:14.2.0-1+deb13u0+dhi0",
+  "gcc=4:14.2.0-1+deb13u0+dhi0",
+  "git=1:2.47.3-0+deb13u1+dhi4",
+  "gpg=2.4.7-21+deb13u1+dhi5",
+  "gpg-agent=2.4.7-21+deb13u1+dhi5",
+  "gpgv=2.4.7-21+deb13u1+dhi5",
+  "gzip=1.13-1+deb13u1+dhi1",
+  "libcurl4t64=8.14.1-2+deb13u7+dhi1",
+  "libffi-dev=3.4.8-2+deb13u0+dhi2",
+  "libfreetype-dev=2.13.3+dfsg-1+deb13u2+dhi0",
+  "libjpeg62-turbo-dev=1:2.1.5-4+deb13u0+dhi0",
+  "liblcms2-dev=2.16-2+deb13u2+dhi2",
+  "libldap-dev=2.6.10+dfsg-1+deb13u0+dhi1",
+  "libopenjp2-7-dev=2.5.3-2.1~deb13u2+dhi3",
+  "libpng-dev=1.6.48-1+deb13u6+dhi0",
+  "libsasl2-dev=2.1.28+dfsg1-9+deb13u0+dhi2",
+  "libssl-dev=3.5.9-1~deb13u1+dhi3",
+  "libssl3t64=3.5.9-1~deb13u1+dhi3",
+  "libtiff-dev=4.7.0-3+deb13u3+dhi3",
+  "libwebp-dev=1.5.0-0.1+deb13u0+dhi0",
+  "libxml2-dev=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi3",
+  "libxslt1-dev=1.1.35-1.2+deb13u3+dhi2",
+  "make=4.4.1-2+deb13u0+dhi1",
+  "pkgconf=1.8.1-4+deb13u0+dhi1",
+  "rustc=1.100.1-0",
+  "xz-utils=5.8.1-1+deb13u2+dhi0",
+  "zlib1g-dev=1:1.3.dfsg+really1.3.1-1+deb13u1+dhi0",
+]
+
+# The system libraries Calibre's bundle, Calibre-Web, ImageMagick and
+# Ghostscript need beyond the runtime's own, and every package those
+# depend on, resolved against the runtime's installed packages: the stage
+# unpacks them into the image, which has no dpkg. Mesa, which libEGL and
+# libGLX depend on, is left out, with the LLVM and z3 it brings: Calibre
+# draws its PDFs with no GPU. So libegl1's and libglx0's dependencies on
+# libegl-mesa0 and libglx-mesa0 stay unmet, the two the stage's apt-get
+# check allows, and no other.
+[[stage]]
+name = "runtimelibs"
+image = "dhi.io/python:3.15.2-debian13-dev@sha256:f1e7def2527bba3205749c11b13b401c5ec2e0bd3ef91f71be380c0e64a95ae0"
+status_image = "dhi.io/python:3.15.2-debian13@sha256:e8b42dfa624fca10140536ae2244c711c772f8fd03ee2f860bfb482299a05f1d"
+kind = "download"
+allow_unmet = ["libegl1:libegl-mesa0", "libglx0:libglx-mesa0"]
+packages = [
+  "fontconfig-config=2.15.0-2.3+deb13u0+dhi0",
+  "fonts-dejavu-core=2.37-8+deb13u0+dhi0",
+  "fonts-dejavu-mono=2.37-8+deb13u0+dhi0",
+  "libasound2-data=1.2.14-1+deb13u1+dhi0",
+  "libasound2t64=1.2.14-1+deb13u1+dhi0",
+  "libasyncns0=0.8-6+deb13u0+dhi0",
+  "libblkid1=2.41.5-0+deb13u1+dhi3",
+  "libbrotli1=1.1.0-2+deb13u1+dhi2",
+  "libc-bin=2.41-12+deb13u5+dhi1",
+  "libcap2=1:2.75-10+deb13u1+dhi1",
+  "libdbus-1-3=1.16.2-2+deb13u0+dhi1",
+  "libdeflate0=1.23-2+deb13u0+dhi0",
+  "libdrm-common=2.4.124-2+deb13u0+dhi0",
+  "libdrm2=2.4.124-2+deb13u0+dhi0",
+  "libegl1=1.7.0-1+deb13u0+dhi1",
+  "libflac14=1.5.0+ds-2+deb13u0+dhi0",
+  "libflite1=2.2-7+deb13u0+dhi0",
+  "libfontconfig1=2.15.0-2.3+deb13u0+dhi0",
+  "libfreetype6=2.13.3+dfsg-1+deb13u2+dhi0",
+  "libgcrypt20=1.11.0-7+deb13u1+dhi1",
+  "libglvnd0=1.7.0-1+deb13u0+dhi1",
+  "libglx0=1.7.0-1+deb13u0+dhi1",
+  "libgpg-error0=1.51-4+deb13u0+dhi2",
+  "libjbig0=2.1-6.1+deb13u0+dhi1",
+  "libjpeg62-turbo=1:2.1.5-4+deb13u0+dhi0",
+  "liblcms2-2=2.16-2+deb13u2+dhi2",
+  "libldap2=2.6.10+dfsg-1+deb13u0+dhi1",
+  "liblerc4=4.0.0+ds-5+deb13u0+dhi1",
+  "libmagic-mgc=1:5.46-5+deb13u0+dhi1",
+  "libmagic1t64=1:5.46-5+deb13u0+dhi1",
+  "libmount1=2.41.5-0+deb13u1+dhi3",
+  "libnspr4=2:4.36-1+deb13u0+dhi1",
+  "libnss3=2:3.134-1+deb13u0+dhi0",
+  "libogg0=1.3.5-3+deb13u0+dhi0",
+  "libopengl0=1.7.0-1+deb13u0+dhi1",
+  "libopenjp2-7=2.5.3-2.1~deb13u2+dhi3",
+  "libopus0=1.5.2-2+deb13u0+dhi0",
+  "libpcre2-8-0=10.46-1~deb13u3+dhi0",
+  "libpng16-16t64=1.6.48-1+deb13u6+dhi0",
+  "libpulse0=17.0+dfsg1-2+deb13u0+dhi0",
+  "libsasl2-2=2.1.28+dfsg1-9+deb13u0+dhi2",
+  "libsasl2-modules-db=2.1.28+dfsg1-9+deb13u0+dhi2",
+  "libselinux1=3.8.1-1+deb13u0+dhi2",
+  "libsharpyuv0=1.5.0-0.1+deb13u0+dhi0",
+  "libsndfile1=1.2.2-2+deb13u1+dhi4",
+  "libsystemd0=257.13-1~deb13u1+dhi2",
+  "libtiff6=4.7.0-3+deb13u3+dhi3",
+  "libudev1=257.13-1~deb13u1+dhi2",
+  "libvorbis0a=1.3.7-3+deb13u0+dhi0",
+  "libvorbisenc2=1.3.7-3+deb13u0+dhi0",
+  "libwayland-client0=1.23.1-3+deb13u0+dhi0",
+  "libwayland-cursor0=1.23.1-3+deb13u0+dhi0",
+  "libwayland-egl1=1.23.1-3+deb13u0+dhi0",
+  "libwebp7=1.5.0-0.1+deb13u0+dhi0",
+  "libwebpdemux2=1.5.0-0.1+deb13u0+dhi0",
+  "libwebpmux3=1.5.0-0.1+deb13u0+dhi0",
+  "libx11-6=2:1.8.12-1+deb13u0+dhi0",
+  "libx11-data=2:1.8.12-1+deb13u0+dhi0",
+  "libx11-xcb1=2:1.8.12-1+deb13u0+dhi0",
+  "libxau6=1:1.0.11-1+deb13u0+dhi0",
+  "libxcb-shape0=1.17.0-2+deb13u0+dhi3",
+  "libxcb-shm0=1.17.0-2+deb13u0+dhi3",
+  "libxcb-xfixes0=1.17.0-2+deb13u0+dhi3",
+  "libxcb1=1.17.0-2+deb13u0+dhi3",
+  "libxdmcp6=1:1.1.5-1+deb13u0+dhi0",
+  "libxext6=2:1.3.4-1+deb13u0+dhi1",
+  "libxkbcommon0=1.7.0-2+deb13u0+dhi0",
+  "libxml2=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi3",
+  "libxrandr2=2:1.5.4-1+deb13u0+dhi0",
+  "libxrender1=1:0.9.12-1+deb13u0+dhi1",
+  "libxslt1.1=1.1.35-1.2+deb13u3+dhi2",
+  "xkb-data=2.42-1+deb13u0+dhi0",
+]
