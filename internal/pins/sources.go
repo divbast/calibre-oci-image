@@ -28,6 +28,9 @@ type Sources struct {
 	// LeaveOut are the packages upstream's requirements name that the
 	// image does not install, each with the reason.
 	LeaveOut []LeaveOut `toml:"leave_out"`
+	// Drop are the packages a package of the set requires but never
+	// imports, which the image does not install, each with the reason.
+	Drop []Drop `toml:"drop"`
 	// Build are the build backends the source releases need, which never
 	// ship: the dependency group build.
 	Build []string `toml:"build"`
@@ -49,8 +52,16 @@ type LeaveOut struct {
 	Reason string `toml:"reason"`
 }
 
+// Drop is one package another requires, by its name, that the image does
+// not install, and why. uv never resolves it: pyproject.toml overrides it
+// with a marker no platform meets.
+type Drop struct {
+	Name   string `toml:"name"`
+	Reason string `toml:"reason"`
+}
+
 // ParseSources reads python/sources.toml. A key it does not know, a
-// missing list, or an extra or a leave_out with no reason is an error,
+// missing list, or an extra, a leave_out or a drop with no reason is an error,
 // since a typo would otherwise drop or keep a requirement without a word.
 func ParseSources(data []byte) (Sources, error) {
 	var s Sources
@@ -64,9 +75,9 @@ func ParseSources(data []byte) (Sources, error) {
 		for _, k := range keys {
 			names = append(names, k.String())
 		}
-		errs = append(errs, fmt.Errorf("%s: unknown key(s) %s: it holds requirements, extra, leave_out and build alone", SourcesPath, strings.Join(names, ", ")))
+		errs = append(errs, fmt.Errorf("%s: unknown key(s) %s: it holds requirements, extra, leave_out, drop and build alone", SourcesPath, strings.Join(names, ", ")))
 	}
-	for _, key := range []string{"requirements", "extra", "leave_out", "build"} {
+	for _, key := range []string{"requirements", "extra", "leave_out", "drop", "build"} {
 		if !md.IsDefined(key) {
 			errs = append(errs, fmt.Errorf("%s: no %s: write %s = [] when there is none", SourcesPath, key, key))
 		}
@@ -79,6 +90,11 @@ func ParseSources(data []byte) (Sources, error) {
 	for i, l := range s.LeaveOut {
 		if !packageName.MatchString(l.Name) || strings.TrimSpace(l.Reason) == "" {
 			errs = append(errs, fmt.Errorf("%s: leave_out %d needs both a package's name and the reason it is left out", SourcesPath, i+1))
+		}
+	}
+	for i, d := range s.Drop {
+		if !packageName.MatchString(d.Name) || strings.TrimSpace(d.Reason) == "" {
+			errs = append(errs, fmt.Errorf("%s: drop %d needs both a package's name and the reason it is dropped", SourcesPath, i+1))
 		}
 	}
 	if err := errors.Join(errs...); err != nil {

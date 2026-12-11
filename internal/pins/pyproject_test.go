@@ -17,7 +17,7 @@ import (
 func TestPyproject(t *testing.T) {
 	t.Parallel()
 	deps := []string{"six==1.17.0", `requests>=2 ; python_version >= "3.8"`, `odd\name`}
-	data, err := Pyproject(Project{Python: "3.15", Dependencies: deps, Build: []string{"setuptools"}})
+	data, err := Pyproject(&Project{Python: "3.15", Dependencies: deps, Build: []string{"setuptools"}, Drop: []string{"nose"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,6 +33,7 @@ func TestPyproject(t *testing.T) {
 				Package      bool     `toml:"package"`
 				ExcludeNewer string   `toml:"exclude-newer"`
 				Environments []string `toml:"environments"`
+				Overrides    []string `toml:"override-dependencies"`
 			} `toml:"uv"`
 		} `toml:"tool"`
 	}
@@ -43,10 +44,11 @@ func TestPyproject(t *testing.T) {
 		t.Errorf("dependencies = %q, want %q", got.Project.Dependencies, deps)
 	}
 	if got.Project.RequiresPython != "==3.15.*" || got.Groups["build"][0] != "setuptools" || got.Tool.UV.Package ||
-		got.Tool.UV.ExcludeNewer != "3 days" || len(got.Tool.UV.Environments) != 1 || got.Tool.UV.Environments[0] != Environments {
+		got.Tool.UV.ExcludeNewer != "3 days" || len(got.Tool.UV.Environments) != 1 || got.Tool.UV.Environments[0] != Environments ||
+		len(got.Tool.UV.Overrides) != 1 || got.Tool.UV.Overrides[0] != "nose ; sys_platform == 'never'" {
 		t.Errorf("pyproject.toml =\n%s", data)
 	}
-	if _, err := Pyproject(Project{Python: "3.15", Dependencies: []string{"six\n"}}); err == nil {
+	if _, err := Pyproject(&Project{Python: "3.15", Dependencies: []string{"six\n"}}); err == nil {
 		t.Error("Pyproject() took a requirement with a newline")
 	}
 }

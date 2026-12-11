@@ -1007,8 +1007,10 @@ request never merges.
 The image's Python packages are a uv project. `python/sources.toml`
 names Calibre-Web's two requirements files, by the commit the
 Containerfile builds; the packages of theirs the image leaves out,
-PyDrive2 and oauth2client, each with its reason; and the build tools the
-source releases need, which never ship. `pyproject.toml` is generated
+PyDrive2 and oauth2client, each with its reason; the packages another
+requires that nothing imports, which uv never resolves: nose, which
+goodreads lists and which no longer imports on this Python; and the build
+tools the source releases need, which never ship. `pyproject.toml` is generated
 from it: Calibre-Web's ranges, as they are, and no release under 3 days
 old. Renovate moves a package within those ranges alone, so it proposes
 nothing the build would refuse.

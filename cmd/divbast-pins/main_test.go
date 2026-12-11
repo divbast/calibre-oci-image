@@ -89,15 +89,17 @@ func (r redirect) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 // wheel writes a pure wheel of name at version into dir, as a package
-// index would serve it.
-func wheel(t *testing.T, dir, name, version string) {
+// index would serve it, requiring each of requires.
+func wheel(t *testing.T, dir, name, version string, requires ...string) {
 	t.Helper()
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
-	info := name + "-" + version + ".dist-info/"
+	// A wheel's file name and its metadata folder spell the name with '_'
+	file := strings.ReplaceAll(name, "-", "_")
+	info := file + "-" + version + ".dist-info/"
 	for path, text := range map[string]string{
-		name + "/__init__.py": "",
-		info + "METADATA":     "Metadata-Version: 2.1\nName: " + name + "\nVersion: " + version + "\n",
+		file + "/__init__.py": "",
+		info + "METADATA":     "Metadata-Version: 2.1\nName: " + name + "\nVersion: " + version + "\n" + requiresDist(requires),
 		info + "WHEEL":        "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
 		info + "RECORD":       "",
 	} {
@@ -112,9 +114,18 @@ func wheel(t *testing.T, dir, name, version string) {
 	if err := z.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, name+"-"+version+"-py3-none-any.whl"), buf.Bytes(), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, file+"-"+version+"-py3-none-any.whl"), buf.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// requiresDist is the METADATA lines that require each of requires.
+func requiresDist(requires []string) string {
+	var b strings.Builder
+	for _, r := range requires {
+		b.WriteString("Requires-Dist: " + r + "\n")
+	}
+	return b.String()
 }
 
 // server is the test's stand-in for GitHub and the download servers: what
@@ -135,9 +146,12 @@ func (s *server) set(upstream string) {
 // fixture is a repository whose Calibre-Web requirements.txt is upstream,
 // until the server changes it, served by a stand-in for GitHub that also
 // serves the downloads, and a uv that resolves offline from a directory of
-// wheels alone, which holds demo 1.0 and 2.0, gdrive 1.0, and setuptools
-// for the build group. python/sources.toml is sources.
-func fixture(t *testing.T, upstream string) (up *pins.Upstream, dir string, srv *server, log *bytes.Buffer) {
+// wheels alone, with a cache of its own, which holds demo 1.0 and 2.0,
+// gdrive 1.0, divbast-reader 1.0, which requires divbast-nose, which the
+// index does not hold, and setuptools for
+// the build group. python/sources.toml is sources, with BASE for the
+// server's URL.
+func fixture(t *testing.T, upstream, sources string) (up *pins.Upstream, dir string, srv *server, log *bytes.Buffer) {
 	t.Helper()
 	srv = &server{upstream: upstream, failing: map[string]int{}}
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -171,6 +185,7 @@ func fixture(t *testing.T, upstream string) (up *pins.Upstream, dir string, srv 
 	wheel(t, wheels, "demo", "1.0")
 	wheel(t, wheels, "demo", "2.0")
 	wheel(t, wheels, "gdrive", "1.0")
+	wheel(t, wheels, "divbast-reader", "1.0", "divbast-nose>=1")
 	wheel(t, wheels, "setuptools", "80.0")
 	dir = t.TempDir()
 	if err = os.Mkdir(filepath.Join(dir, "python"), 0o750); err != nil {
@@ -183,7 +198,7 @@ func fixture(t *testing.T, upstream string) (up *pins.Upstream, dir string, srv 
 		Client: &http.Client{Transport: redirect{to: base, next: ts.Client().Transport}},
 		Delays: []time.Duration{time.Millisecond, time.Millisecond},
 		Log:    log,
-		UV:     pins.UV{Path: "uv", Env: []string{"UV_OFFLINE=1", "UV_NO_INDEX=1", "UV_FIND_LINKS=" + wheels}},
+		UV:     pins.UV{Path: "uv", Env: []string{"UV_OFFLINE=1", "UV_FIND_LINKS=" + wheels, "UV_CACHE_DIR=" + t.TempDir()}},
 	}, dir, srv, log
 }
 
@@ -192,8 +207,12 @@ func fixture(t *testing.T, upstream string) (up *pins.Upstream, dir string, srv 
 const sources = `requirements = ["BASE/owner/app/${CALIBRE_WEB_COMMIT}/requirements.txt"]
 extra = []
 leave_out = [{ name = "GDrive", reason = "the image does not install Google Drive support" }]
+drop = []
 build = ["setuptools"]
 `
+
+// dropping is sources with nose dropped.
+var dropping = strings.Replace(sources, "drop = []", `drop = [{ name = "divbast-nose", reason = "divbast-reader requires it and never imports it" }]`, 1)
 
 func read(t *testing.T, dir, name string) string {
 	t.Helper()
@@ -228,7 +247,7 @@ func runIn(t *testing.T, up *pins.Upstream, dir string, args ...string) (code in
 // in neither file.
 func TestGenerateAndCheck(t *testing.T) {
 	t.Parallel()
-	up, dir, _, _ := fixture(t, "demo>=1\nGDrive>=1 ; sys_platform == 'linux'\n")
+	up, dir, _, _ := fixture(t, "demo>=1\nGDrive>=1 ; sys_platform == 'linux'\n", sources)
 
 	if code, out, _ := runIn(t, up, dir, "-check"); code != 1 || !strings.Contains(out, "+++ pyproject.toml") || !strings.Contains(out, "+ARG IMAGE_PAIR=9.19.0-cw.") {
 		t.Errorf("-check before any project = %d, %q; want 1 and a diff creating pyproject.toml and setting IMAGE_PAIR", code, out)
@@ -288,7 +307,7 @@ func TestGenerateAndCheck(t *testing.T) {
 // Renovate's lock maintenance runs moves it.
 func TestKeepsLockedVersions(t *testing.T) {
 	t.Parallel()
-	up, dir, srv, _ := fixture(t, "demo<2\ngdrive\n")
+	up, dir, srv, _ := fixture(t, "demo<2\ngdrive\n", sources)
 	if code, _, errs := runIn(t, up, dir); code != 0 {
 		t.Fatalf("generate = %d; stderr: %s", code, errs)
 	}
@@ -322,7 +341,7 @@ func TestWritesAllOrNone(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			up, dir, srv, log := fixture(t, tt.upstream)
+			up, dir, srv, log := fixture(t, tt.upstream, sources)
 			if tt.failing != "" {
 				srv.mu.Lock()
 				srv.failing[tt.failing] = 5
@@ -357,7 +376,7 @@ func TestWritesAllOrNone(t *testing.T) {
 // Containerfile keeps it.
 func TestSetChecksumNeverRewritten(t *testing.T) {
 	t.Parallel()
-	up, dir, _, _ := fixture(t, "demo\ngdrive\n")
+	up, dir, _, _ := fixture(t, "demo\ngdrive\n", sources)
 	const other = "0000000000000000000000000000000000000000000000000000000000000000"
 	cf := strings.Replace(filledContainerfile(), sumOf(downloads["CALIBRE_WEB_SHA256"]), other, 1)
 	write(t, dir, "Containerfile", cf)
@@ -383,7 +402,7 @@ func TestUsage(t *testing.T) {
 // the pull request that brings a new DHI Python minor moves it too.
 func TestTyFollowsPython(t *testing.T) {
 	t.Parallel()
-	up, dir, _, _ := fixture(t, "demo\ngdrive\n")
+	up, dir, _, _ := fixture(t, "demo\ngdrive\n", sources)
 	const ty = "[environment]\npython-version = \"3.14\"\n\n[terminal]\nerror-on-warning = true\n"
 	write(t, dir, "ty.toml", ty)
 	if code, out, _ := runIn(t, up, dir, "-check"); code != 1 || !strings.Contains(out, "--- ty.toml") || !strings.Contains(out, `+python-version = "3.15"`) {
@@ -394,5 +413,35 @@ func TestTyFollowsPython(t *testing.T) {
 	}
 	if got, want := read(t, dir, "ty.toml"), strings.Replace(ty, "3.14", "3.15", 1); got != want {
 		t.Errorf("ty.toml = %q, want %q", got, want)
+	}
+}
+
+// TestDrop is a package, divbast-reader, that requires one the index does
+// not hold, divbast-nose: with it in sources.toml's drop, pyproject.toml overrides it
+// with a marker no platform meets, uv locks divbast-reader without it, and -check
+// fails, naming the override, once it is taken out of pyproject.toml. With
+// no drop, uv cannot resolve divbast-reader, so the override is what the lock
+// rests on.
+func TestDrop(t *testing.T) {
+	t.Parallel()
+	up, dir, _, _ := fixture(t, "divbast-reader\ngdrive\n", sources)
+	if code, _, errs := runIn(t, up, dir); code != 1 || !strings.Contains(errs, "divbast-nose") {
+		t.Errorf("generate with nose not dropped = %d, %q; want 1, uv naming nose", code, errs)
+	}
+	up, dir, _, _ = fixture(t, "divbast-reader\ngdrive\n", dropping)
+	if code, out, errs := runIn(t, up, dir); code != 0 || !strings.Contains(out, "wrote uv.lock") {
+		t.Fatalf("generate = %d, %q; stderr: %s", code, out, errs)
+	}
+	const override = "override-dependencies = [\n    \"divbast-nose ; sys_platform == 'never'\",\n]\n"
+	pyproject, lock := read(t, dir, "pyproject.toml"), read(t, dir, "uv.lock")
+	if !strings.Contains(pyproject, override) || !strings.Contains(lock, `name = "divbast-reader"`) || strings.Contains(lock, "[[package]]\nname = \"divbast-nose\"") {
+		t.Errorf("pyproject.toml =\n%s\nuv.lock =\n%s\nwant nose overridden, and reader locked without it", pyproject, lock)
+	}
+	if code, out, errs := runIn(t, up, dir, "-check"); code != 0 || out != "" {
+		t.Errorf("-check when current = %d, %q (stderr %q); want 0 and nothing", code, out, errs)
+	}
+	write(t, dir, "pyproject.toml", strings.Replace(pyproject, override, "", 1))
+	if code, out, _ := runIn(t, up, dir, "-check"); code != 1 || !strings.Contains(out, "+override-dependencies = [") {
+		t.Errorf("-check with the override removed = %d,\n%s\nwant 1 and a diff putting it back", code, out)
 	}
 }
