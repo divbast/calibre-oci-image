@@ -7,9 +7,9 @@
 # serves. Renovate's update of the version empties them, and go run
 # ./cmd/divbast-pins fills them in, so they are empty only while an update
 # waits for it.
-ARG CALIBRE_VERSION=9.19.0
-ARG CALIBRE_SHA256_X86_64=35c1cbda1a2548aceeb89cb0a4be47a36025b5dc102ac046f7eaf98ba46a452d
-ARG CALIBRE_SHA256_ARM64=8de5c5d3af3f28e0227e215a27e8d69c14c50a38cc3065b249996997df392a2f
+ARG CALIBRE_VERSION=9.20.0
+ARG CALIBRE_SHA256_X86_64=7627722d7357a35fa5bf5524ea5f9ae2f11a08b46a9ec58d3120aa6412fa700e
+ARG CALIBRE_SHA256_ARM64=6c4edc6946a2582281a8759e40b156ae22cf53de357acfc5d8c989205a98661b
 # Calibre-Web is built from its master branch, by a full
 # commit, and the checksum of the archive GitHub makes from it
 ARG CALIBRE_WEB_COMMIT=79d35711d73491881ecd2b13ded02c277543dbcb
@@ -17,7 +17,7 @@ ARG CALIBRE_WEB_SHA256=0f4f0bf0e918904c13fee5052decc03cded8ac511b773f7d71245bc05
 # The tag that names both apps, <Calibre version>-cw.<first 7 of the
 # Calibre-Web commit>, written by go run ./cmd/divbast-pins, which -check
 # holds to them
-ARG IMAGE_PAIR=9.19.0-cw.79d3571
+ARG IMAGE_PAIR=9.20.0-cw.79d3571
 # ImageMagick, built from the commit its annotated tag names
 ARG IMAGEMAGICK_VERSION=7.1.2-36
 ARG IMAGEMAGICK_COMMIT=dcec873ede2912a1b045a50fd54cd138ee5f3fa4
