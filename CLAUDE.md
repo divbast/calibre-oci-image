@@ -584,7 +584,14 @@ or read in upstream's source where the line says so:
   holds the build backends, by name, with a comment saying what each
   builds, and any bound a source build needs that its sdist alone
   states: Cython below 3.3, for lxml 6.1. Lift it once Calibre-Web takes
-  lxml 6.2
+  lxml 6.2. Each has a lower bound, the oldest release a source release
+  or another backend asks for, with that source in its comment; one no
+  source asks a version of has the release uv.lock held then
+- **Every entry `python/sources.toml` adds has a version range**:
+  Renovate's pep621 manager skips a dependency with none
+  (`unspecified-version`), which then moves only by lock file
+  maintenance. Upstream's own requirement lines stay as upstream wrote
+  them
 - **A set uv cannot resolve fails with uv's own message**, and nothing is
   written. A yanked release is uv's to refuse, unless a requirement pins it
 - **A new minor of DHI's Python moves the project**, in the DHI Python
