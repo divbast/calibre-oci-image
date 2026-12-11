@@ -26,6 +26,13 @@ leave_out = [
     { name = "oauth2client", reason = "Google Drive support is not in the image, and this is the sign-in package only it uses, which nobody has maintained since 2018" },
 ]
 
+# drop: packages another package requires but never imports, each with
+# its reason. pyproject.toml overrides each with a marker no platform
+# meets, so uv never resolves it and the image does not install it.
+drop = [
+    { name = "nose", reason = "goodreads lists it as an install requirement, but neither goodreads nor Calibre-Web imports it, and it cannot import on Python 3.12 or newer, which removed the imp module it needs" },
+]
+
 # build: the build backends the source releases need, which never ship:
 # the dependency group build, installed into the build venv alone, from
 # their wheels. setuptools, wheel and packaging are most backends' own;

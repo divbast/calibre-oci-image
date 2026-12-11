@@ -96,3 +96,8 @@ package = false
 # No release newer than 3 days, on every resolve, Renovate's included
 exclude-newer = "3 days"
 environments = ["sys_platform == 'linux' and platform_python_implementation == 'CPython'"]
+# The packages python/sources.toml drops: another package requires each,
+# and none is ever imported, so no platform installs it
+override-dependencies = [
+    "nose ; sys_platform == 'never'",
+]

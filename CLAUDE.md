@@ -552,7 +552,9 @@ or read in upstream's source where the line says so:
   at `CALIBRE_WEB_COMMIT`, normalised, less `leave_out`'s packages, then
   `extra`'s, as the dependencies; `build` as the dependency group build;
   `requires-python` the DHI Python's minor; `[tool.uv] exclude-newer =
-  "3 days"`; and `environments` CPython on Linux alone. It fills in each
+  "3 days"`; `environments` CPython on Linux alone; and
+  `override-dependencies`, each of `drop`'s packages under the marker
+  `sys_platform == 'never'`, so uv never resolves it. It fills in each
   checksum ARG that is empty (Calibre's two, Calibre-Web's and
   Ghostscript's), writes `IMAGE_PAIR`, and sets `ty.toml`'s
   `python-version`. It writes every file or none: a download, a fetch or
@@ -564,13 +566,16 @@ or read in upstream's source where the line says so:
   and the tool fills it from what the source serves then; a set one that
   the source no longer matches fails every run, naming both checksums
 - **`python/sources.toml`** is read strictly, with BurntSushi/toml: an
-  unknown key, a missing list, or an `extra` or `leave_out` with no
-  reason fails. `leave_out` names PyDrive2 and oauth2client, Google
+  unknown key, a missing list, or an `extra`, `leave_out` or `drop` with
+  no reason fails. `leave_out` names PyDrive2 and oauth2client, Google
   Drive's; one upstream's lists no longer name fails, so a stale one is
-  caught. `build` holds the build backends, by name, with a comment saying
-  what each builds, and any bound a source build needs that its sdist
-  alone states: Cython below 3.3, for lxml 6.1. Lift it once Calibre-Web
-  takes lxml 6.2
+  caught. `drop` names a package another requires that nothing imports:
+  nose, which goodreads lists and which cannot import since Python 3.12
+  removed `imp`; neither goodreads nor Calibre-Web imports it. `build`
+  holds the build backends, by name, with a comment saying what each
+  builds, and any bound a source build needs that its sdist alone
+  states: Cython below 3.3, for lxml 6.1. Lift it once Calibre-Web takes
+  lxml 6.2
 - **A set uv cannot resolve fails with uv's own message**, and nothing is
   written. A yanked release is uv's to refuse, unless a requirement pins it
 - **A new minor of DHI's Python moves the project**, in the DHI Python

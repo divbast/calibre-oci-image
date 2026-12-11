@@ -121,6 +121,7 @@ func TestGenerate(t *testing.T) {
 	root := repo(t, `requirements = ["`+base+`/owner/app/${CALIBRE_WEB_COMMIT}/requirements.txt"]
 extra = [{ requirement = "psycopg2 >= 2.9.5", reason = "PostgreSQL support the image enables" }]
 leave_out = [{ name = "pydrive2", reason = "Google Drive support is not in the image" }]
+drop = [{ name = "Nose", reason = "a package requires it and never imports it" }]
 build = ["setuptools", "Wheel"]
 `)
 	g, err := Generate(t.Context(), up, root)
@@ -148,6 +149,9 @@ build = ["setuptools", "Wheel"]
 	if !strings.Contains(string(pyproject), `requires-python = "==3.15.*"`) || !strings.Contains(string(pyproject), `exclude-newer = "3 days"`) {
 		t.Errorf("pyproject.toml =\n%s\nwant the Containerfile's Python and the 3-day hold", pyproject)
 	}
+	if !strings.Contains(string(pyproject), "override-dependencies = [\n    \"nose ; sys_platform == 'never'\",\n]\n") {
+		t.Errorf("pyproject.toml =\n%s\nwant nose, which sources.toml drops, overridden by a marker no platform meets", pyproject)
+	}
 	if got := log.String(); strings.Count(got, "retrying") != 1 || !strings.Contains(got, "attempt 1 of 3") || !strings.Contains(got, "503") {
 		t.Errorf("log = %q; want the one retry, naming the attempt and the answer", got)
 	}
@@ -172,6 +176,7 @@ func TestGenerateRefused(t *testing.T) {
 			root := repo(t, `requirements = ["`+strings.Replace(tt.url, "BASE", base, 1)+`"]
 extra = []
 leave_out = []
+drop = []
 build = []
 `)
 			if _, err := Generate(t.Context(), up, root); err == nil || !strings.Contains(err.Error(), tt.want) {
@@ -188,7 +193,7 @@ build = []
 // uv's own message, which names the conflict. uv finds it offline.
 func TestLockUnsatisfiable(t *testing.T) {
 	t.Parallel()
-	pyproject, err := Pyproject(Project{Python: "3.15", Dependencies: []string{"six==1.16.0", "six==1.17.0"}})
+	pyproject, err := Pyproject(&Project{Python: "3.15", Dependencies: []string{"six==1.16.0", "six==1.17.0"}})
 	if err != nil {
 		t.Fatal(err)
 	}

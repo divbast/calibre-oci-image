@@ -139,7 +139,13 @@ func Generate(ctx context.Context, up *Upstream, root *os.Root) (*Generated, err
 			build = append(build, r)
 		}
 	}
-	if g.Pyproject, err = Pyproject(Project{Python: args.PythonVersion, Dependencies: deps, Build: build}); err != nil {
+	var drop []string
+	for _, d := range src.Drop {
+		if n := Normalize(d.Name); !slices.Contains(drop, n) {
+			drop = append(drop, n)
+		}
+	}
+	if g.Pyproject, err = Pyproject(&Project{Python: args.PythonVersion, Dependencies: deps, Build: build, Drop: drop}); err != nil {
 		return nil, err
 	}
 	return g, nil
