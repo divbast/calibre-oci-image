@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# What the image's Python packages are resolved from. go run
+# ./cmd/divbast-pins writes pyproject.toml from this file and the
+# Containerfile's DHI Python, and has uv lock it into uv.lock; just lint
+# fails until both are this file's.
+
+# requirements: Calibre-Web's own requirements files, at the commit the
+# Containerfile builds. Their requirements, normalised, become the
+# project's dependencies. Renovate's post-upgrade task for Calibre-Web
+# runs the command, so the project moves with each commit.
+requirements = [
+    "https://raw.githubusercontent.com/janeczku/calibre-web/${CALIBRE_WEB_COMMIT}/requirements.txt",
+    "https://raw.githubusercontent.com/janeczku/calibre-web/${CALIBRE_WEB_COMMIT}/optional-requirements.txt",
+]
+
+# extra: requirements the image adds to upstream's, each with its reason.
+extra = []
+
+# leave_out: packages upstream's requirements name that the image does not
+# install, each with its reason. One upstream no longer names fails the
+# command, so a stale one is caught.
+leave_out = [
+    { name = "PyDrive2", reason = "Google Drive support is not in the image, because its library requires an unmaintained sign-in package and older cryptography than Calibre-Web itself" },
+    { name = "oauth2client", reason = "Google Drive support is not in the image, and this is the sign-in package only it uses, which nobody has maintained since 2018" },
+]
+
+# build: the build backends the source releases need, which never ship:
+# the dependency group build, installed into the build venv alone, from
+# their wheels. setuptools, wheel and packaging are most backends' own;
+# pycparser is what cffi, built first from its source release, needs.
+build = [
+    # levenshtein, rapidfuzz
+    "cmake",
+    # faust-cchardet, gevent, lxml, pyyaml. lxml 6.1, which Calibre-Web
+    # holds below 6.2, builds only with Cython below 3.3, and the build
+    # holds every source build to what its pyproject.toml asks for. Lift
+    # this once Calibre-Web takes lxml 6.2, which needs Cython 3.3.2 or newer
+    "cython<3.3",
+    # cryptography, nh3, rpds-py
+    "maturin",
+    # faust-cchardet, through meson-python
+    "meson",
+    "meson-python",
+    "pyproject-metadata",
+    # faust-cchardet, levenshtein, rapidfuzz
+    "ninja",
+    "packaging",
+    # levenshtein, rapidfuzz, through scikit-build-core
+    "pathspec",
+    "scikit-build-core",
+    # brotli
+    "pkgconfig",
+    # pillow
+    "pybind11",
+    "pycparser",
+    "setuptools",
+    # inflate64, pybcj, pyppmd, through setuptools_scm
+    "setuptools-scm",
+    "vcs-versioning",
+    # pybcj, zope-interface
+    "wheel",
+]

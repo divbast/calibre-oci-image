@@ -37,8 +37,10 @@ var Fills = []Fill{
 // file under a name must not change unseen. Moving a version means
 // emptying its checksum ARGs and running the tool again.
 //
-// Each file is read once, whatever its size.
-func FillHashes(ctx context.Context, client *http.Client, cf []byte, fills []Fill) (out []byte, notes []string, err error) {
+// Each file is read once, whatever its size. It returns every value or
+// none: when one fill fails, out is nil, so no checksum is written, not
+// even one already filled in, and every failure is in err.
+func (up *Upstream) FillHashes(ctx context.Context, cf []byte, fills []Fill) (out []byte, notes []string, err error) {
 	out = cf
 	var errs []error
 	for _, f := range fills {
@@ -56,7 +58,7 @@ func FillHashes(ctx context.Context, client *http.Client, cf []byte, fills []Fil
 			errs = append(errs, fmt.Errorf("%s: %w", f.Arg, err))
 			continue
 		}
-		sum, err := hashURL(ctx, client, url, nil)
+		sum, err := up.hashURL(ctx, url)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", f.Arg, err))
 			continue
@@ -85,25 +87,16 @@ func FillHashes(ctx context.Context, client *http.Client, cf []byte, fills []Fil
 // of megabytes.
 const downloadTimeout = 15 * time.Minute
 
-// hashURL downloads u, which may be large, and returns its sha256. A try
-// that fails to connect, to finish, or that the server answers with a 5xx
-// or a 429 is retried after each of delays, DefaultDelays when nil, as
-// get does. Any other answer but 200 fails at once, naming it.
-func hashURL(ctx context.Context, client *http.Client, u string, delays []time.Duration) (string, error) {
-	if delays == nil {
-		delays = DefaultDelays
-	}
-	for try := 0; ; try++ {
-		sum, retry, err := hashOnce(ctx, client, u)
-		if err == nil || !retry || try == len(delays) {
-			return sum, err
-		}
-		select {
-		case <-ctx.Done():
-			return "", errors.Join(err, ctx.Err())
-		case <-time.After(delays[try]):
-		}
-	}
+// hashURL downloads u, which may be large, and returns its sha256, with
+// up's attempts: an attempt that fails to connect or to finish, or that
+// the server answers with a 5xx or a 429, is retried, and logged.
+func (up *Upstream) hashURL(ctx context.Context, u string) (string, error) {
+	var sum string
+	err := up.attempt(ctx, func() (retry bool, err error) {
+		sum, retry, err = hashOnce(ctx, up.Client, u)
+		return retry, err
+	})
+	return sum, err
 }
 
 func hashOnce(ctx context.Context, client *http.Client, u string) (sum string, retry bool, err error) {
@@ -148,6 +141,9 @@ func imagePair(cf []byte) (string, error) {
 	}
 	return version + "-cw." + commit[:7], nil
 }
+
+// sha256Hex is a sha256, as a checksum ARG holds it.
+var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // pinnedCommit is a full commit SHA.
 var pinnedCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
