@@ -577,7 +577,10 @@ or read in upstream's source where the line says so:
   Drive's; one upstream's lists no longer name fails, so a stale one is
   caught. `drop` names a package another requires that nothing imports:
   nose, which goodreads lists and which cannot import since Python 3.12
-  removed `imp`; neither goodreads nor Calibre-Web imports it. `build`
+  removed `imp`; neither goodreads nor Calibre-Web imports it. A drop
+  the project's own dependencies name fails, and so does one no package
+  requires any more: after locking, the tool has uv resolve the set
+  without the overrides, and each drop must be in that resolve. `build`
   holds the build backends, by name, with a comment saying what each
   builds, and any bound a source build needs that its sdist alone
   states: Cython below 3.3, for lxml 6.1. Lift it once Calibre-Web takes
@@ -680,8 +683,11 @@ with uv's message.
 - **Go is modern and idiomatic, on the standard library alone**, under
   ci's `go/golangci.yml`, but for `divbast-pins`' TOML reader,
   BurntSushi/toml, the one divbast/ci's apt lock uses; the image's own
-  command imports nothing but the standard library. The two first-start helpers are Python, run by
-  Calibre's and Calibre-Web's own interpreters, under ruff and ty
+  command imports nothing but the standard library. The two first-start
+  helpers are Python, run by Calibre's and Calibre-Web's own
+  interpreters, under ruff and ty, as are the build's: `sbom/sboms.py`,
+  `imagemagick/check_policy.py` and `python/pip_check.py`, which
+  `python/pipcheck_test.go` tests
 - A test that has never failed proves nothing: when adding one, break what
   it guards and watch it fail
 - REUSE-compliant SPDX headers on every file. This repository is

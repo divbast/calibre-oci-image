@@ -299,7 +299,7 @@ RUN install -d /app/calibre-web \
 # does not cost the daily slot.
 FROM toolchain AS deps
 COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af /uv /usr/local/bin/uv
-COPY pyproject.toml uv.lock /src/
+COPY pyproject.toml uv.lock python/pip_check.py /src/
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN --network=none export UV_NO_CACHE=1 UV_PYTHON_DOWNLOADS=never; \
     uv export --project /src --frozen --no-emit-project --hashes --no-dev -o /src/app.txt; \
@@ -350,20 +350,14 @@ RUN --network=none PATH="/opt/build/bin:${PATH}" CARGO_HOME=/cargo CARGO_NET_OFF
         --require-hashes -w /wheels -r /src/app.txt
 # The app's venv, at the path it has in the runtime, with no pip of its
 # own: every wheel installed into it by the build venv's pip, then pip's
-# own check that each package's requirements are met there. A missing
-# package passes only if pyproject.toml's override-dependencies drops it,
-# from python/sources.toml's drop, as uv did; any other line of pip's
-# fails. setuptools is one of them, since pycountry asks for it, but
-# neither pip nor wheel is.
+# own check that each package's requirements are met there, judged by
+# python/pip_check.py: a missing package passes only if pyproject.toml's
+# override-dependencies drops it, from python/sources.toml's drop, as uv
+# did; any other answer of pip's fails. setuptools is one of them, since
+# pycountry asks for it, but neither pip nor wheel is.
 RUN --network=none python3 -m venv --without-pip /app/venv \
     && /opt/build/bin/pip --python /app/venv/bin/python install --no-index --no-deps /wheels/*.whl \
-    && { /opt/build/bin/pip --python /app/venv/bin/python check > /tmp/pip-check || true; } \
-    && python3 -I -c 'import re, sys, tomllib; norm = lambda n: re.sub(r"[-_.]+", "-", n).lower(); \
-        dropped = {norm(re.split(r"[\s;<>=!~\[]", d, maxsplit=1)[0]) for d in tomllib.load(open(sys.argv[1], "rb"))["tool"]["uv"].get("override-dependencies", [])}; \
-        lines = open(sys.argv[2]).read().splitlines(); \
-        bad = [l for l in lines if l != "No broken requirements found." and not ((m := re.fullmatch(r"\S+ \S+ requires (\S+), which is not installed\.", l)) and norm(m[1]) in dropped)]; \
-        print(*lines, sep="\n"); sys.exit("ERROR: pip check: " + "; ".join(bad) if bad or not lines else 0)' \
-        /src/pyproject.toml /tmp/pip-check \
+    && python3 -I /src/pip_check.py /src/pyproject.toml /opt/build/bin/pip --python /app/venv/bin/python check \
     && site=$(/app/venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))') \
     && for tool in pip wheel; do \
         if [[ -e "${site}/${tool}" ]]; then echo "ERROR: the venv holds ${tool}" >&2; exit 1; fi; \

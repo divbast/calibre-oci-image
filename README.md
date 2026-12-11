@@ -931,10 +931,10 @@ shell to run a command given as one string.
 Every pull request and push to main runs divbast/ci's `app-check.yml`:
 lint (the Go code, the Containerfile, the workflows, REUSE, the Python
 helpers, and the Python project against Calibre-Web's requirements), a
-build for amd64 and
-arm64 once every image the build starts from is verified, the acceptance
-suite under Docker and rootless Podman, and the scan. A daily slot
-publishes main when it has moved since the last image.
+build for amd64 and arm64 once every image the build starts from is
+verified, the acceptance suite under Docker and rootless Podman, and the
+scan. A daily slot publishes main when it has moved since the last
+image.
 
 ### Publishing
 
@@ -1010,11 +1010,11 @@ names Calibre-Web's two requirements files, by the commit the
 Containerfile builds; the packages of theirs the image leaves out,
 PyDrive2 and oauth2client, each with its reason; the packages another
 requires that nothing imports, which uv never resolves: nose, which
-goodreads lists and which no longer imports on this Python; and the build
-tools the source releases need, which never ship. `pyproject.toml` is generated
-from it: Calibre-Web's ranges, as they are, and no release under 3 days
-old. Renovate moves a package within those ranges alone, so it proposes
-nothing the build would refuse.
+goodreads lists and which no longer imports on this Python; and the
+build tools the source releases need, which never ship. `pyproject.toml`
+is generated from it: Calibre-Web's ranges, as they are, and no release
+under 3 days old. Renovate moves a package within those ranges alone, so
+it proposes nothing the build would refuse.
 
 The repository variable `CALIBRE_AUTOMERGE` stops Renovate merging when
 it is anything but `enabled`:

@@ -15,8 +15,9 @@
 //     requirements files, each https at a full commit, written with the
 //     Containerfile's ARGs as ${NAME}; extra, the requirements the image
 //     adds, each with its reason; leave_out, the packages of upstream's
-//     the image does not install, each with its reason; and build, the
-//     build backends the source releases need.
+//     the image does not install, each with its reason; drop, packages
+//     another requires that nothing imports, each with its reason; and
+//     build, the build backends the source releases need.
 //
 // It downloads each file whose checksum ARG it holds the build to, and
 // fetches each requirements file, and each its -r lines name, each with
@@ -29,11 +30,15 @@
 //   - pyproject.toml: upstream's requirements, normalised, less
 //     leave_out's, then extra's, as the project's dependencies; build as
 //     the dependency group build; requires-python the Containerfile's
-//     Python; and [tool.uv] exclude-newer = "3 days", so no resolve takes
-//     a release younger;
+//     Python; [tool.uv] exclude-newer = "3 days", so no resolve takes a
+//     release younger; and override-dependencies, each of drop's packages
+//     under the marker sys_platform == 'never', so uv never resolves it.
+//     A drop the dependencies name themselves is an error;
 //   - uv.lock, which uv lock resolves from it, keeping every version the
 //     uv.lock already there allows. A set uv cannot resolve fails with
-//     uv's own message, and nothing is written;
+//     uv's own message, and nothing is written. Each drop must still be
+//     needed: uv resolves the set without the overrides too, and a drop
+//     that resolve does not hold is an error;
 //   - ty.toml, when DIR has one: its python-version, set to that Python.
 //
 // uv comes from PATH, as mise.toml pins it, and needs that Python, which
@@ -131,6 +136,10 @@ func run(ctx context.Context, args []string, up *pins.Upstream, stdout, stderr i
 	}
 	lock, err := pins.Lock(ctx, up, g.Pyproject, old[pins.LockPath])
 	if err != nil {
+		complain(stderr, "%v", err)
+		return 1
+	}
+	if err = pins.CheckDrops(ctx, up, g, lock); err != nil {
 		complain(stderr, "%v", err)
 		return 1
 	}
