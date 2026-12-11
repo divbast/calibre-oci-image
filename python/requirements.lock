@@ -266,8 +266,8 @@ oauthlib==4.0.1 \
     --hash=sha256:498a298876e996301950a5b053d12c31628bb7b895db03666430c69ce182eb61
 
 # pins.txt: needed by google-api-core 2.44.0, which requires it, though upstream's list leaves it out
-opentelemetry-api==1.45.3 \
-    --hash=sha256:7b9fcabfdfda5167446caa86641f085915fc1eb7ea9cbd23038c861f6a3c02bf
+opentelemetry-api==1.46.1 \
+    --hash=sha256:d1250d198381c8e55dc42239e073a9c413cd4149281419971ab766f9e8e2e4b5
 
 # pins.txt: needed by flask-limiter 4.1.1, which requires it, though upstream's list leaves it out
 ordered-set==4.1.0 \
