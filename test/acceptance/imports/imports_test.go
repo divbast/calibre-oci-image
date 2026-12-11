@@ -19,6 +19,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -38,9 +39,34 @@ const venvPython = "/app/venv/bin/python"
 // imported is the line imports.py ends on when every module imported.
 var imported = regexp.MustCompile(`(?m)^imported \d+ modules from \d+ distributions\n\z`)
 
+// yamlFails is the one module of the image that does not import, and the
+// line imports.py names it with. PyYAML's C-extension shim; PyYAML is
+// built without libyaml because DHI's libyaml 0.2.5-2+dhi3 conflicts with
+// PyYAML 6.0.4's C source (yaml_set_max_nest_level). It is the only
+// exception, and it must fail: once _yaml imports, its cause is gone, and
+// the test fails until it is taken out.
+const yamlFails = "_yaml (pyyaml): ModuleNotFoundError: No module named '_yaml'\n"
+
+// yamlOnly is imports.py's output when _yaml alone does not import.
+var yamlOnly = regexp.MustCompile(`\A` + regexp.QuoteMeta(yamlFails) + `1 of \d+ modules failed to import\n\z`)
+
+// judge returns what is wrong with imports.py's run in the image, given
+// its exit code and stdout: nothing when every module but _yaml imported
+// and _yaml did not.
+func judge(code int, stdout string) []string {
+	switch {
+	case code == 1 && yamlOnly.MatchString(stdout):
+		return nil
+	case code == 0 && imported.MatchString(stdout):
+		return []string{"_yaml imports now, so PyYAML has its C extension: take yamlFails out of the test, and expect every module to import"}
+	default:
+		return []string{"want every module to import but _yaml, and _yaml not to; imports.py exited " + strconv.Itoa(code) + ":\n" + stdout}
+	}
+}
+
 // TestImports imports every module the venv's distributions install, in
 // the image, and fails naming each that does not import and its
-// distribution.
+// distribution, but for yamlFails, which must not import.
 func TestImports(t *testing.T) {
 	t.Parallel()
 	image := os.Getenv("IMAGE")
@@ -62,8 +88,9 @@ func TestImports(t *testing.T) {
 		t.Fatal(err)
 	}
 	checks := harness.NewChecks(t)
-	harness.Equal(checks, "the venv's Python exits 0", 0, res.Code)
-	checks.True("every module imports", imported.Match(res.Stdout), string(res.Stdout))
+	for _, problem := range judge(res.Code, string(res.Stdout)) {
+		checks.True("every module imports but _yaml, which does not", false, problem)
+	}
 	checks.True("nothing on stderr", len(res.Stderr) == 0, string(res.Stderr))
 }
 
@@ -161,5 +188,41 @@ func TestNamesFailures(t *testing.T) {
 	code, out = python(t, site(t, map[string]string{"goodmod.py": ""}, map[string][]string{"good_dist-1.0": {"goodmod.py"}}))
 	if code != 0 || !imported.MatchString(out) {
 		t.Errorf("imports.py on a site that imports = %d, %q; want 0 and the count", code, out)
+	}
+}
+
+// TestJudge checks the _yaml exception both ways, on imports.py's own runs
+// over a site whose pyyaml installs a _yaml: one that does not import
+// passes, and one that does fails, as does any other module that fails.
+func TestJudge(t *testing.T) {
+	t.Parallel()
+	pyyaml := func(yaml string, extra map[string]string) string {
+		files := map[string]string{"yaml/__init__.py": "", "_yaml/__init__.py": yaml}
+		paths := []string{"yaml/__init__.py", "_yaml/__init__.py"}
+		records := map[string][]string{"pyyaml-6.0.4": paths}
+		for path, text := range extra {
+			files[path] = text
+			records["other_dist-1.0"] = append(records["other_dist-1.0"], path)
+		}
+		return site(t, files, records)
+	}
+	// PyYAML's own shim, as it is without the C extension
+	const broken = "raise ModuleNotFoundError(\"No module named '_yaml'\")\n"
+	for name, tt := range map[string]struct {
+		dir  string
+		pass bool
+	}{
+		"yaml-fails":        {pyyaml(broken, nil), true},
+		"yaml-imports":      {pyyaml("", nil), false},
+		"another-fails-too": {pyyaml(broken, map[string]string{"brokenmod.py": "import no_such_module_anywhere\n"}), false},
+		"no-pyyaml":         {site(t, map[string]string{"goodmod.py": ""}, map[string][]string{"good_dist-1.0": {"goodmod.py"}}), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			code, out := python(t, tt.dir)
+			if problems := judge(code, out); (len(problems) == 0) != tt.pass {
+				t.Errorf("judge(%d, %q) = %q; want passing %v", code, out, problems, tt.pass)
+			}
+		})
 	}
 }
