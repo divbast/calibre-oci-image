@@ -512,7 +512,7 @@ ARG IMAGEMAGICK_VERSION
 ARG GHOSTSCRIPT_VERSION
 ARG KEPUBIFY_VERSION
 COPY --from=calibre /sources.json /pyproject.toml /tmp/
-COPY --from=ghcr.io/divbast/unrar:latest@sha256:f034f5ea8abac232b005d437e84d6212e72b4c8ec1e197f4bb4c0ed766d7c327 /records/sbom.cdx.json /tmp/unrar.cdx.json
+COPY --from=ghcr.io/divbast/unrar:latest@sha256:eda0f5388061fe4af74966b7e60e9b2152bfb1890335b0586b783cdc71abd478 /records/sbom.cdx.json /tmp/unrar.cdx.json
 COPY --from=ghostscript /out/jbig2dec.version /tmp/jbig2dec.version
 COPY sbom/sboms.py /tmp/sboms.py
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
@@ -591,7 +591,7 @@ COPY --from=calibre /opt/calibre /check/opt/calibre
 COPY --from=deps /app /check/app
 COPY --from=ghostscript /opt/ghostscript /check/opt/ghostscript
 COPY --from=imagemagick /opt/imagemagick /check/opt/imagemagick
-COPY --from=ghcr.io/divbast/unrar:latest@sha256:f034f5ea8abac232b005d437e84d6212e72b4c8ec1e197f4bb4c0ed766d7c327 --chmod=0755 /unrar /check/usr/local/bin/unrar
+COPY --from=ghcr.io/divbast/unrar:latest@sha256:eda0f5388061fe4af74966b7e60e9b2152bfb1890335b0586b783cdc71abd478 --chmod=0755 /unrar /check/usr/local/bin/unrar
 COPY imagemagick/check_policy.py /check/tmp/check_policy.py
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN while read -r f; do \
@@ -689,12 +689,12 @@ COPY --from=kepubify /out/kepubify /usr/local/bin/kepubify
 # in divbast/native-tools from its source and attested there. ci's
 # divbast-verify-images checks the attestation of this digest before the
 # image builds, and Renovate moves the digest
-COPY --from=ghcr.io/divbast/unrar:latest@sha256:f034f5ea8abac232b005d437e84d6212e72b4c8ec1e197f4bb4c0ed766d7c327 --chmod=0755 /unrar /usr/local/bin/unrar
+COPY --from=ghcr.io/divbast/unrar:latest@sha256:eda0f5388061fe4af74966b7e60e9b2152bfb1890335b0586b783cdc71abd478 --chmod=0755 /unrar /usr/local/bin/unrar
 # The licences the four tools ship under, beside the binaries' own notices
 COPY --from=ghostscript /out/doc /usr/local/share/doc/ghostscript
 COPY --from=imagemagick /out/doc /usr/local/share/doc/imagemagick
 COPY --from=kepubify /out/doc /usr/local/share/doc/kepubify
-COPY --from=ghcr.io/divbast/unrar:latest@sha256:f034f5ea8abac232b005d437e84d6212e72b4c8ec1e197f4bb4c0ed766d7c327 /doc/unrar /usr/local/share/doc/unrar
+COPY --from=ghcr.io/divbast/unrar:latest@sha256:eda0f5388061fe4af74966b7e60e9b2152bfb1890335b0586b783cdc71abd478 /doc/unrar /usr/local/share/doc/unrar
 COPY --from=sbom /out/calibre-bundle.cdx.json /out/tools.cdx.json /usr/local/share/divbast/
 # The first-start helpers PID 1 runs, one in Calibre's Python and one in
 # Calibre-Web's
