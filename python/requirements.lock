@@ -494,8 +494,8 @@ text2digits==0.1.2 \
     --hash=sha256:49a7d615777d37dec3eef66bd7f23deef55315029bbe71dfb5b4bc3d1d1d6e3c
 
 # pins.txt: needed by py7zr 1.1.4, which requires it, though upstream's list leaves it out
-texttable==1.7.4 \
-    --hash=sha256:3ec756f1e7ecec163cbe17ccae24de1f39f3078c0bef6d331b709f42b543e23a
+texttable==1.7.5 \
+    --hash=sha256:be41be6aab6387a6478783b97dadb39a3200433f06147a98cfc63ecf409f5267
 
 # pins.txt: upstream leaves it unpinned (>=6.6.1,<6.7); built from source
 tornado==6.6.2 \
