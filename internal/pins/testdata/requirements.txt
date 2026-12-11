@@ -20,3 +20,6 @@ pygobject==3.50.0; platform_system == 'Linux' and python_version < '3.10'
 pywin32==312; sys_platform == 'win32'
 winrt-runtime==3.2.1; sys_platform == 'win32'
 pyobjc-core==12.1; sys_platform == 'darwin'
+Requests[Socks,security] >= 2.31 , < 3 \
+    ; python_version >= "3.8"
+-r optional.txt

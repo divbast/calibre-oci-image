@@ -4,28 +4,28 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/divbast/calibre-oci-image/internal/pins"
 )
 
 const commit = "ffc619947b5ba4e6520e3a0bc70680024e184b2f"
 
-// containerfile is the start of an app's Containerfile, as the tool reads
-// it: the commit of the upstream it builds, the downloads whose checksums
-// it fills in, and DHI's Python.
+// containerfile is the start of the image's Containerfile, as the tool
+// reads it: the commit of Calibre-Web it builds, the downloads whose
+// checksums it fills in, and DHI's Python.
 const containerfile = `ARG CALIBRE_VERSION=9.19.0
 ARG CALIBRE_SHA256_X86_64=
 ARG CALIBRE_SHA256_ARM64=
@@ -40,31 +40,7 @@ FROM dhi.io/python:3.15.2-debian13-dev@sha256:c73e2cb9e8d56cfab7f01b99f67b2c830e
 FROM ${RUNTIME_IMAGE}
 `
 
-const pinsTxt = `# upstream leaves it unpinned: cryptography>=3.0
-cryptography==50.0.2
-
-# builds cryptography and ujson from source
-setuptools==82.0.1
-`
-
-// requirements is a requirements list of the kinds an app's holds: pins,
-// a range, and a package for another platform.
-const requirements = `six==1.17.0
-ujson==6.0.0 # a C extension
-cryptography>=3.0
-pywin32==312; sys_platform == 'win32'
-`
-
-// otherCommit is another full commit, at which the test's GitHub serves
-// more.txt too, so a file at it is refused for its commit, not for a 404.
-const otherCommit = "0123456789abcdef0123456789abcdef01234567"
-
-// moreRequirements is a second requirements file at the same commit: six at
-// the first file's version again, and nothing else.
-const moreRequirements = `six==1.17.0
-`
-
-// upstreamPath is where the test's GitHub serves the upstream's own
+// upstreamPath is where the test's GitHub serves Calibre-Web's own
 // requirements.txt, at the Containerfile's commit.
 const upstreamPath = "/owner/app/" + commit + "/requirements.txt"
 
@@ -77,8 +53,8 @@ var downloads = map[string]string{
 	"GHOSTSCRIPT_SHA256":    "https://github.com/ArtifexSoftware/ghostpdl-downloads/releases/download/gs10080/ghostscript-10.08.0.tar.xz",
 }
 
-// sumOf is the sha256 of what the test's servers serve at u: the URL
-// itself.
+// sumOf is the sha256 of what the test's server serves at the download u:
+// the URL itself.
 func sumOf(u string) string {
 	h := sha256.Sum256([]byte(u))
 	return hex.EncodeToString(h[:])
@@ -112,53 +88,81 @@ func (r redirect) RoundTrip(req *http.Request) (*http.Response, error) {
 	return r.next.RoundTrip(req)
 }
 
-// servers stands in for GitHub and PyPI, on one server that speaks TLS,
-// with each release in yanked yanked on PyPI, for broken metadata. It
-// returns the sources and the server's URL.
-func servers(t *testing.T, yanked ...string) (src pins.Sources, base string) {
+// wheel writes a pure wheel of name at version into dir, as a package
+// index would serve it, requiring each of requires.
+func wheel(t *testing.T, dir, name, version string, requires ...string) {
 	t.Helper()
-	src, base, _ = serversCounting(t, yanked...)
-	return src, base
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	// A wheel's file name and its metadata folder spell the name with '_'
+	file := strings.ReplaceAll(name, "-", "_")
+	info := file + "-" + version + ".dist-info/"
+	for path, text := range map[string]string{
+		file + "/__init__.py": "",
+		info + "METADATA":     "Metadata-Version: 2.1\nName: " + name + "\nVersion: " + version + "\n" + requiresDist(requires),
+		info + "WHEEL":        "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
+		info + "RECORD":       "",
+	} {
+		w, err := z.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = w.Write([]byte(text)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, file+"-"+version+"-py3-none-any.whl"), buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
-// serversCounting is servers, and also returns how many requests the
-// server answered 404, for what it does not serve: a test that the tool
-// refuses before it fetches such a file counts them, rather than read
-// its error, which names the server's URL and port.
-func serversCounting(t *testing.T, yanked ...string) (src pins.Sources, base string, notFound *atomic.Int64) {
+// requiresDist is the METADATA lines that require each of requires.
+func requiresDist(requires []string) string {
+	var b strings.Builder
+	for _, r := range requires {
+		b.WriteString("Requires-Dist: " + r + "\n")
+	}
+	return b.String()
+}
+
+// server is the test's stand-in for GitHub and the download servers: what
+// it serves can change while a test runs, and a download in failing is
+// answered 503 that many times first.
+type server struct {
+	mu       sync.Mutex
+	upstream string
+	failing  map[string]int
+}
+
+func (s *server) set(upstream string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.upstream = upstream
+}
+
+// fixture is a repository whose Calibre-Web requirements.txt is upstream,
+// until the server changes it, served by a stand-in for GitHub that also
+// serves the downloads, and a uv that resolves offline from a directory of
+// wheels alone, with a cache of its own, which holds demo 1.0 and 2.0,
+// gdrive 1.0, divbast-reader 1.0, which requires divbast-nose 1.0, and
+// setuptools for
+// the build group. python/sources.toml is sources, with BASE for the
+// server's URL.
+func fixture(t *testing.T, upstream, sources string) (up *pins.Upstream, dir string, srv *server, log *bytes.Buffer) {
 	t.Helper()
-	notFound = new(atomic.Int64)
-	release := func(files ...string) []map[string]any {
-		out := make([]map[string]any, 0, len(files))
-		for _, f := range files {
-			kind := "bdist_wheel"
-			if strings.HasSuffix(f, ".tar.gz") {
-				kind = "sdist"
-			}
-			h := sha256.Sum256([]byte(f))
-			pulled := slices.ContainsFunc(yanked, func(r string) bool { return strings.HasPrefix(f, r+"-") })
-			out = append(out, map[string]any{
-				"filename": f, "packagetype": kind, "url": "https://files.example/" + f,
-				"digests": map[string]string{"sha256": hex.EncodeToString(h[:])},
-				"yanked":  pulled, "yanked_reason": map[bool]any{true: "broken metadata", false: nil}[pulled],
-			})
-		}
-		return out
-	}
-	// What a release requires, as PyPI's info.requires_dist gives it: six
-	// bounds pins.txt's cryptography from above, on the image's Python,
-	// and asks for more only of an extra
-	requires := map[string][]string{
-		"/pypi/six/1.17.0/json": {`cryptography<51,>=40; python_version >= "3.10"`, `cryptography<50; extra == "old"`},
-	}
-	pypi := map[string][]map[string]any{
-		"/pypi/six/1.17.0/json":          release("six-1.17.0-py2.py3-none-any.whl", "six-1.17.0.tar.gz"),
-		"/pypi/ujson/6.0.0/json":         release("ujson-6.0.0-cp315-cp315-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", "ujson-6.0.0.tar.gz"),
-		"/pypi/cryptography/50.0.2/json": release("cryptography-50.0.2-cp311-abi3-manylinux_2_34_x86_64.whl", "cryptography-50.0.2.tar.gz"),
-		"/pypi/setuptools/82.0.1/json":   release("setuptools-82.0.1-py3-none-any.whl", "setuptools-82.0.1.tar.gz"),
-	}
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv = &server{upstream: upstream, failing: map[string]int{}}
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		srv.mu.Lock()
+		defer srv.mu.Unlock()
 		switch {
+		case srv.failing[r.URL.Path] > 0:
+			srv.failing[r.URL.Path]--
+			http.Error(w, "busy", http.StatusServiceUnavailable)
+		case r.URL.Path == upstreamPath:
+			_, _ = w.Write([]byte(srv.upstream))
 		case strings.HasPrefix(r.URL.Path, "/dl/"):
 			// A download: its body is its own URL
 			for _, u := range downloads {
@@ -167,49 +171,49 @@ func serversCounting(t *testing.T, yanked ...string) (src pins.Sources, base str
 					return
 				}
 			}
-			notFound.Add(1)
 			http.NotFound(w, r)
-		case r.URL.Path == upstreamPath:
-			_, _ = w.Write([]byte(requirements))
-		case r.URL.Path == "/owner/app/"+commit+"/more.txt", r.URL.Path == "/owner/app/"+otherCommit+"/more.txt":
-			_, _ = w.Write([]byte(moreRequirements))
-		case r.URL.Path == "/owner/app/"+commit+"/conflict.txt":
-			_, _ = w.Write([]byte("six==1.16.0\n"))
-		case pypi[r.URL.Path] != nil:
-			_ = json.NewEncoder(w).Encode(map[string]any{"urls": pypi[r.URL.Path], "info": map[string]any{"requires_dist": requires[r.URL.Path]}})
 		default:
-			notFound.Add(1)
 			http.NotFound(w, r)
 		}
 	}))
-	t.Cleanup(srv.Close)
-	u, err := url.Parse(srv.URL)
+	t.Cleanup(ts.Close)
+	base, err := url.Parse(ts.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &http.Client{Transport: redirect{to: u, next: srv.Client().Transport}}
-	return pins.Sources{PyPI: &pins.PyPI{Base: srv.URL, Client: c}, Client: c}, srv.URL, notFound
-}
-
-// repo writes a repository holding the Containerfile, pins.txt, and
-// requirements.in as in, or none when in is empty.
-func repo(t *testing.T, in string) string {
-	t.Helper()
-	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, "python"), 0o750); err != nil {
+	wheels := t.TempDir()
+	wheel(t, wheels, "demo", "1.0")
+	wheel(t, wheels, "demo", "2.0")
+	wheel(t, wheels, "gdrive", "1.0")
+	wheel(t, wheels, "divbast-reader", "1.0", "divbast-nose>=1")
+	wheel(t, wheels, "divbast-nose", "1.0")
+	wheel(t, wheels, "setuptools", "80.0")
+	dir = t.TempDir()
+	if err = os.Mkdir(filepath.Join(dir, "python"), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	files := map[string]string{"Containerfile": containerfile, "python/pins.txt": pinsTxt}
-	if in != "" {
-		files["python/requirements.in"] = in
-	}
-	for name, text := range files {
-		if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(name)), []byte(text), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return dir
+	write(t, dir, "Containerfile", containerfile)
+	write(t, dir, "python/sources.toml", strings.ReplaceAll(sources, "BASE", ts.URL))
+	log = &bytes.Buffer{}
+	return &pins.Upstream{
+		Client: &http.Client{Transport: redirect{to: base, next: ts.Client().Transport}},
+		Delays: []time.Duration{time.Millisecond, time.Millisecond},
+		Log:    log,
+		UV:     pins.UV{Path: "uv", Env: []string{"UV_OFFLINE=1", "UV_FIND_LINKS=" + wheels, "UV_CACHE_DIR=" + t.TempDir()}},
+	}, dir, srv, log
 }
+
+// sources is python/sources.toml as the image's names Calibre-Web's
+// requirements.txt, leaving gdrive out, with BASE for the server's URL.
+const sources = `requirements = ["BASE/owner/app/${CALIBRE_WEB_COMMIT}/requirements.txt"]
+extra = []
+leave_out = [{ name = "GDrive", reason = "the image does not install Google Drive support" }]
+drop = []
+build = ["setuptools"]
+`
+
+// dropping is sources with nose dropped.
+var dropping = strings.Replace(sources, "drop = []", `drop = [{ name = "divbast-nose", reason = "divbast-reader requires it and never imports it" }]`, 1)
 
 func read(t *testing.T, dir, name string) string {
 	t.Helper()
@@ -220,331 +224,235 @@ func read(t *testing.T, dir, name string) string {
 	return string(data)
 }
 
+func write(t *testing.T, dir, name, text string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(name)), []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // runIn runs the command in dir, and returns its exit code, stdout and
 // stderr.
-func runIn(t *testing.T, src pins.Sources, dir string, args ...string) (code int, stdout, stderr string) {
+func runIn(t *testing.T, up *pins.Upstream, dir string, args ...string) (code int, stdout, stderr string) {
 	t.Helper()
 	var out, errs bytes.Buffer
-	code = run(t.Context(), append([]string{"-C", dir}, args...), src, &out, &errs)
+	code = run(t.Context(), append([]string{"-C", dir}, args...), up, &out, &errs)
 	return code, out.String(), errs.String()
 }
 
-// checkLocks holds the three files generate wrote in dir to the
-// requirements above, merged with pinsTxt.
-func checkLocks(t *testing.T, dir string) {
-	t.Helper()
-	lock := read(t, dir, "python/requirements.lock")
-	for _, want := range []string{"--no-binary cryptography,ujson\n", "six==1.17.0 \\\n", "cryptography==50.0.2 \\\n", "ujson==6.0.0 \\\n"} {
-		if !strings.Contains(lock, want) {
-			t.Errorf("requirements.lock =\n%s\nwant it to hold %q", lock, want)
-		}
+// TestGenerateAndCheck writes the Containerfile's checksums and
+// IMAGE_PAIR, the project and its lock, then holds them: -check passes on
+// what it wrote, names the difference in a pyproject.toml edited by hand
+// and in a stale IMAGE_PAIR, and fails, with uv's word, on a uv.lock edited
+// by hand; -check writes nothing. The package sources.toml leaves out is
+// in neither file.
+func TestGenerateAndCheck(t *testing.T) {
+	t.Parallel()
+	up, dir, _, _ := fixture(t, "demo>=1\nGDrive>=1 ; sys_platform == 'linux'\n", sources)
+
+	if code, out, _ := runIn(t, up, dir, "-check"); code != 1 || !strings.Contains(out, "+++ pyproject.toml") || !strings.Contains(out, "+ARG IMAGE_PAIR=9.19.0-cw.") {
+		t.Errorf("-check before any project = %d, %q; want 1 and a diff creating pyproject.toml and setting IMAGE_PAIR", code, out)
 	}
-	if strings.Contains(lock, "pywin32") || strings.Contains(lock, "setuptools") {
-		t.Errorf("requirements.lock =\n%s\nwant no Windows package and no build backend", lock)
+	if read(t, dir, "Containerfile") != containerfile {
+		t.Error("-check rewrote the Containerfile")
 	}
-	if b := read(t, dir, "python/build.lock"); !strings.Contains(b, "setuptools==82.0.1 \\\n") {
-		t.Errorf("build.lock =\n%s\nwant setuptools 82.0.1", b)
+	code, out, errs := runIn(t, up, dir)
+	if code != 0 || out != "wrote Containerfile\nwrote pyproject.toml\nwrote uv.lock\n" {
+		t.Fatalf("generate = %d, %q; stderr: %s; want 0, and all three written", code, out, errs)
 	}
-	// Every file either lock lets pip take, by its sha256 and URL, and no other
-	files := read(t, dir, "python/files.txt")
-	for _, f := range []string{"six-1.17.0-py2.py3-none-any.whl", "ujson-6.0.0.tar.gz", "cryptography-50.0.2.tar.gz", "setuptools-82.0.1-py3-none-any.whl"} {
-		h := sha256.Sum256([]byte(f))
-		if want := hex.EncodeToString(h[:]) + " https://files.example/" + f + "\n"; !strings.Contains(files, want) {
-			t.Errorf("files.txt =\n%s\nwant it to hold %q", files, want)
-		}
-	}
-	if n := strings.Count(files, " https://"); n != 4 {
-		t.Errorf("files.txt names %d files, want the 4 the locks take", n)
-	}
-	bounds := read(t, dir, "python/renovate-bounds.json")
-	for _, want := range []string{
-		`"description": "cryptography: upstream asks for >=3.0; six 1.17.0 requires <51,>=40."`,
-		`"matchPackageNames": [` + "\n" + `        "cryptography"`,
-		`"allowedVersions": "<51,>=3.0,>=40"`,
-	} {
-		if !strings.Contains(bounds, want) {
-			t.Errorf("renovate-bounds.json =\n%s\nwant it to hold %s", bounds, want)
-		}
-	}
-	if n := strings.Count(bounds, `"allowedVersions"`); n != 1 {
-		t.Errorf("renovate-bounds.json holds %d rules; want cryptography's alone", n)
+	if n := strings.Count(errs, "note: "); n != len(downloads) {
+		t.Errorf("stderr = %q; want a note for each of the %d checksums filled in", errs, len(downloads))
 	}
 	if got, want := read(t, dir, "Containerfile"), filledContainerfile(); got != want {
 		t.Errorf("Containerfile =\n%s\nwant every checksum filled in, and IMAGE_PAIR written:\n%s", got, want)
 	}
-}
-
-// TestCheckMode is requirements.in holding the app's own requirements.
-func TestCheckMode(t *testing.T) {
-	t.Parallel()
-	src, _ := servers(t)
-	dir := repo(t, requirements)
-
-	// Nothing generated yet: stale
-	if code, out, _ := runIn(t, src, dir, "-check"); code != 1 || !strings.Contains(out, "+++ python/requirements.lock") {
-		t.Errorf("-check before any lock = %d, %q; want 1 and a diff creating the lock", code, out)
+	pyproject, lock := read(t, dir, "pyproject.toml"), read(t, dir, "uv.lock")
+	if strings.Contains(pyproject, "gdrive") || strings.Contains(lock, "gdrive") {
+		t.Errorf("pyproject.toml =\n%s\nuv.lock =\n%s\nwant neither to name gdrive, which sources.toml leaves out", pyproject, lock)
 	}
-	if code, out, errs := runIn(t, src, dir); code != 0 || !strings.Contains(out, "wrote Containerfile") {
-		t.Fatalf("generate = %d, %q; stderr: %s; want 0, and the Containerfile written", code, out, errs)
+	if !strings.Contains(lock, "name = \"demo\"\nversion = \"2.0\"") || !strings.Contains(lock, `exclude-newer-span = "P3D"`) {
+		t.Errorf("uv.lock =\n%s\nwant demo 2.0, held 3 days", lock)
 	}
-	checkLocks(t, dir)
-	if lock := read(t, dir, "python/requirements.lock"); !strings.Contains(lock, "from python/requirements.in\n# and python/pins.txt") {
-		t.Errorf("requirements.lock =\n%s\nwant its header to name requirements.in", lock)
-	}
-
-	// Current: nothing to say
-	if code, out, errs := runIn(t, src, dir, "-check"); code != 0 || out != "" {
+	if code, out, errs = runIn(t, up, dir, "-check"); code != 0 || out != "" {
 		t.Errorf("-check when current = %d, %q (stderr %q); want 0 and nothing", code, out, errs)
 	}
 
-	// A lock edited by hand is stale, and -check writes nothing
-	lock := read(t, dir, "python/requirements.lock")
-	stale := strings.Replace(lock, "six==1.17.0", "six==1.16.0", 1)
-	if err := os.WriteFile(filepath.Join(dir, "python", "requirements.lock"), []byte(stale), 0o600); err != nil {
-		t.Fatal(err)
+	// pyproject.toml edited by hand
+	write(t, dir, "pyproject.toml", strings.Replace(pyproject, `"demo>=1"`, `"demo>=1,<2"`, 1))
+	code, out, errs = runIn(t, up, dir, "-check")
+	if code != 1 || !strings.Contains(out, `-    "demo>=1,<2",`) || !strings.Contains(out, `+    "demo>=1",`) || !strings.Contains(errs, "python/sources.toml") {
+		t.Errorf("-check of an edited pyproject.toml = %d,\n%s\n%s\nwant 1 and a diff naming the change", code, out, errs)
 	}
-	code, out, _ := runIn(t, src, dir, "-check")
-	if code != 1 || !strings.Contains(out, "--- python/requirements.lock") || !strings.Contains(out, "-six==1.16.0 \\") || !strings.Contains(out, "+six==1.17.0 \\") {
-		t.Errorf("-check of a stale lock = %d,\n%s\nwant 1 and a unified diff of the change", code, out)
+	if read(t, dir, "pyproject.toml") == pyproject {
+		t.Error("-check rewrote pyproject.toml")
 	}
-	if got := read(t, dir, "python/requirements.lock"); got != stale {
-		t.Error("-check rewrote the lock")
-	}
+	write(t, dir, "pyproject.toml", pyproject)
 
-	// So are bounds edited by hand
-	if err := os.WriteFile(filepath.Join(dir, "python", "requirements.lock"), []byte(lock), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	bounds := read(t, dir, "python/renovate-bounds.json")
-	loosened := strings.Replace(bounds, `"<51,>=3.0,>=40"`, `">=3.0"`, 1)
-	if err := os.WriteFile(filepath.Join(dir, "python", "renovate-bounds.json"), []byte(loosened), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	code, out, _ = runIn(t, src, dir, "-check")
-	if code != 1 || !strings.Contains(out, "--- python/renovate-bounds.json") || !strings.Contains(out, `+      "allowedVersions": "<51,>=3.0,>=40"`) {
-		t.Errorf("-check of loosened bounds = %d,\n%s\nwant 1 and a diff restoring them", code, out)
-	}
-}
-
-// TestLeftOut is pins.txt leaving out one of upstream's packages: it is in
-// neither lock nor files.txt, and -check holds the locks to that. A package
-// left out that upstream's list does not name fails -check, naming it.
-func TestLeftOut(t *testing.T) {
-	t.Parallel()
-	src, _ := servers(t)
-	dir := repo(t, requirements)
-	leftOut := pinsTxt + "\n# leaves out: the image has no use for it\nujson\n"
-	if err := os.WriteFile(filepath.Join(dir, "python", "pins.txt"), []byte(leftOut), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if code, _, errs := runIn(t, src, dir); code != 0 {
-		t.Fatalf("generate = %d; stderr: %s", code, errs)
-	}
-	lock := read(t, dir, "python/requirements.lock")
-	files := read(t, dir, "python/files.txt")
-	if strings.Contains(lock, "ujson") || strings.Contains(files, "ujson") {
-		t.Errorf("requirements.lock =\n%s\nfiles.txt =\n%s\nwant neither to name ujson, which pins.txt leaves out", lock, files)
-	}
-	if !strings.Contains(lock, "--no-binary cryptography\n") || !strings.Contains(lock, "six==1.17.0 \\\n") {
-		t.Errorf("requirements.lock =\n%s\nwant six and cryptography still, and cryptography alone built from source", lock)
-	}
-	if code, out, errs := runIn(t, src, dir, "-check"); code != 0 || out != "" {
-		t.Errorf("-check when current = %d, %q (stderr %q); want 0 and nothing", code, out, errs)
-	}
-
-	stale := leftOut + "\n# leaves out: upstream dropped it\nleftpad\n"
-	if err := os.WriteFile(filepath.Join(dir, "python", "pins.txt"), []byte(stale), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if code, _, errs := runIn(t, src, dir, "-check"); code != 1 || !strings.Contains(errs, "leaves out leftpad, which upstream's list does not name: remove it") {
-		t.Errorf("-check with a stale left-out package = %d, stderr %q; want 1, naming leftpad", code, errs)
-	}
-}
-
-// TestIncludedRequirements is requirements.in naming the upstream's own
-// requirements.txt, at the commit the Containerfile pins, by an ARG.
-func TestIncludedRequirements(t *testing.T) {
-	t.Parallel()
-	src, base := servers(t)
-	dir := repo(t, "# The upstream's own list, at the commit it is built from\n-r "+base+"/owner/app/${CALIBRE_WEB_COMMIT}/requirements.txt\n")
-	if code, _, errs := runIn(t, src, dir); code != 0 {
-		t.Fatalf("generate = %d; stderr: %s", code, errs)
-	}
-	checkLocks(t, dir)
-	if lock := read(t, dir, "python/requirements.lock"); !strings.Contains(lock, base+upstreamPath) {
-		t.Errorf("requirements.lock =\n%s\nwant its header to name %s", lock, base+upstreamPath)
-	}
-	if code, out, errs := runIn(t, src, dir, "-check"); code != 0 || out != "" {
-		t.Errorf("-check when current = %d, %q (stderr %q); want 0 and nothing", code, out, errs)
-	}
-}
-
-// TestIncludedRequirementsTwoFiles is requirements.in naming two files at
-// the commit the Containerfile pins, as Calibre-Web's two are: their
-// requirements are merged, a package both list at one specifier is kept
-// once, and at two specifiers, or at another commit, is refused.
-func TestIncludedRequirementsTwoFiles(t *testing.T) {
-	t.Parallel()
-	src, base := servers(t)
-	line := func(file string) string { return "-r " + base + "/owner/app/${CALIBRE_WEB_COMMIT}/" + file + "\n" }
-
-	dir := repo(t, line("requirements.txt")+line("more.txt"))
-	if code, _, errs := runIn(t, src, dir); code != 0 {
-		t.Fatalf("generate = %d; stderr: %s", code, errs)
-	}
-	// six is in both files at ==1.17.0, and the lock holds it once
-	checkLocks(t, dir)
-	lock := read(t, dir, "python/requirements.lock")
-	if n := strings.Count(lock, "\nsix==1.17.0 "); n != 1 {
-		t.Errorf("requirements.lock holds six %d times, want once:\n%s", n, lock)
-	}
-	for _, want := range []string{base + upstreamPath, base + "/owner/app/" + commit + "/more.txt"} {
-		if !strings.Contains(lock, want) {
-			t.Errorf("requirements.lock =\n%s\nwant its header to name %s", lock, want)
-		}
-	}
-	if code, out, errs := runIn(t, src, dir, "-check"); code != 0 || out != "" {
-		t.Errorf("-check when current = %d, %q (stderr %q); want 0 and nothing", code, out, errs)
-	}
-
-	for _, tt := range []struct {
-		name string
-		in   func(base string) string
-		want string
-	}{
-		{"another-commit", func(base string) string {
-			return "-r " + base + "/owner/app/${CALIBRE_WEB_COMMIT}/requirements.txt\n-r " + base + "/owner/app/" + otherCommit + "/more.txt\n"
-		}, "one commit"},
-		{"conflicting-specifiers", func(base string) string {
-			return "-r " + base + "/owner/app/${CALIBRE_WEB_COMMIT}/requirements.txt\n-r " + base + "/owner/app/${CALIBRE_WEB_COMMIT}/conflict.txt\n"
-		}, "six"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			src, base, notFound := serversCounting(t)
-			dir := repo(t, tt.in(base))
-			if code, _, errs := runIn(t, src, dir); code != 1 || !strings.Contains(errs, tt.want) {
-				t.Errorf("generate = %d, stderr %q; want 1, naming %q", code, errs, tt.want)
-			}
-			if n := notFound.Load(); n != 0 {
-				t.Errorf("the server answered %d request(s) 404; want the tool to refuse before it asks for what is not served", n)
-			}
-			if _, err := os.Stat(filepath.Join(dir, "python", "requirements.lock")); err == nil {
-				t.Error("a lock was written")
-			}
-		})
-	}
-}
-
-// TestImagePair is IMAGE_PAIR, which the tool writes from CALIBRE_VERSION
-// and the first seven characters of CALIBRE_WEB_COMMIT, and -check holds.
-func TestImagePair(t *testing.T) {
-	t.Parallel()
-	src, _ := servers(t)
-	dir := repo(t, requirements)
-	if code, _, errs := runIn(t, src, dir); code != 0 {
-		t.Fatalf("generate = %d; stderr: %s", code, errs)
-	}
+	// A stale IMAGE_PAIR, as after Renovate moves CALIBRE_VERSION
 	want := "ARG IMAGE_PAIR=9.19.0-cw." + commit[:7] + "\n"
-	if got := read(t, dir, "Containerfile"); !strings.Contains(got, want) {
-		t.Errorf("Containerfile =\n%s\nwant it to hold %q", got, want)
-	}
-	// A stale value, as after Renovate moves CALIBRE_VERSION
-	stale := strings.Replace(read(t, dir, "Containerfile"), want, "ARG IMAGE_PAIR=9.18.0-cw."+commit[:7]+"\n", 1)
-	if err := os.WriteFile(filepath.Join(dir, "Containerfile"), []byte(stale), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	code, out, _ := runIn(t, src, dir, "-check")
-	if code != 1 || !strings.Contains(out, "-ARG IMAGE_PAIR=9.18.0-cw."+commit[:7]) || !strings.Contains(out, "+"+strings.TrimSuffix(want, "\n")) {
+	write(t, dir, "Containerfile", strings.Replace(filledContainerfile(), want, "ARG IMAGE_PAIR=9.18.0-cw."+commit[:7]+"\n", 1))
+	if code, out, _ = runIn(t, up, dir, "-check"); code != 1 || !strings.Contains(out, "-ARG IMAGE_PAIR=9.18.0-cw.") || !strings.Contains(out, "+"+strings.TrimSuffix(want, "\n")) {
 		t.Errorf("-check with a stale IMAGE_PAIR = %d,\n%s\nwant 1 and a diff to %q", code, out, want)
 	}
+	write(t, dir, "Containerfile", filledContainerfile())
+
+	// uv.lock edited by hand
+	write(t, dir, "uv.lock", strings.Replace(lock, `name = "setuptools"`, `name = "setuptool"`, 1))
+	if code, _, errs = runIn(t, up, dir, "-check"); code != 1 || !strings.Contains(errs, "uv.lock is not what pyproject.toml resolves to") {
+		t.Errorf("-check of an edited uv.lock = %d, %q; want 1, naming uv.lock", code, errs)
+	}
 }
 
-// TestRequirementsRefused is each requirements.in the tool will not read:
-// it fails, naming why, and writes nothing.
-func TestRequirementsRefused(t *testing.T) {
+// TestKeepsLockedVersions is upstream widening a range: the version
+// uv.lock holds still meets it, so it stays, and only a resolve that
+// Renovate's lock maintenance runs moves it.
+func TestKeepsLockedVersions(t *testing.T) {
 	t.Parallel()
-	src, base := servers(t)
-	include := "-r " + base + "/owner/app/${CALIBRE_WEB_COMMIT}/requirements.txt\n"
-	for _, tt := range []struct{ name, in, want string }{
-		{"missing", "", "python/requirements.in"},
-		{"http", "-r http://example.com/" + commit + "/requirements.txt\n", "https"},
-		{"no-commit", "-r " + base + "/owner/app/main/requirements.txt\n", "commit"},
-		{"undefined-arg", "-r " + base + "/owner/app/${APP_REF}/requirements.txt\n", "APP_REF"},
-		{"mixed", include + "six==1.17.0\n", "-r lines"},
-		{"not-served", "-r " + base + "/owner/app/${CALIBRE_WEB_COMMIT}/other.txt\n", "404"},
+	up, dir, srv, _ := fixture(t, "demo<2\ngdrive\n", sources)
+	if code, _, errs := runIn(t, up, dir); code != 0 {
+		t.Fatalf("generate = %d; stderr: %s", code, errs)
+	}
+	srv.set("demo>=1\ngdrive\n")
+	if code, out, errs := runIn(t, up, dir); code != 0 || out != "wrote pyproject.toml\nwrote uv.lock\n" {
+		t.Fatalf("generate after upstream moved = %d, %q; stderr: %s", code, out, errs)
+	}
+	if lock := read(t, dir, "uv.lock"); !strings.Contains(lock, "name = \"demo\"\nversion = \"1.0\"") {
+		t.Errorf("uv.lock =\n%s\nwant demo 1.0 kept", lock)
+	}
+}
+
+// ghostscriptPath is where the test's server answers for Ghostscript's
+// tarball, the last download.
+const ghostscriptPath = "/dl/github.com/ArtifexSoftware/ghostpdl-downloads/releases/download/gs10080/ghostscript-10.08.0.tar.xz"
+
+// TestWritesAllOrNone is each way a run fails after it has begun: a set
+// uv cannot resolve, a package left out that upstream no longer names,
+// and a download that keeps failing after a checksum before it was filled
+// in. Each fails naming why, and writes nothing, the Containerfile
+// included.
+func TestWritesAllOrNone(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name, upstream, failing string
+		want                    []string
+	}{
+		{"unsatisfiable", "demo>=3\ngdrive\n", "", []string{"No solution found", "demo"}},
+		{"stale-leave-out", "demo\n", "", []string{"leaves out GDrive, which upstream's requirements do not name: remove it"}},
+		{"download-busy", "demo\ngdrive\n", ghostscriptPath, []string{"GHOSTSCRIPT_SHA256", "503"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			dir := repo(t, tt.in)
-			if code, _, errs := runIn(t, src, dir); code != 1 || !strings.Contains(errs, tt.want) {
-				t.Errorf("generate = %d, stderr %q; want 1, naming %q", code, errs, tt.want)
+			up, dir, srv, log := fixture(t, tt.upstream, sources)
+			if tt.failing != "" {
+				srv.mu.Lock()
+				srv.failing[tt.failing] = 5
+				srv.mu.Unlock()
 			}
-			if _, err := os.Stat(filepath.Join(dir, "python", "requirements.lock")); err == nil {
-				t.Error("a lock was written")
+			code, out, errs := runIn(t, up, dir)
+			if code != 1 || out != "" {
+				t.Errorf("generate = %d, %q; want 1 and nothing written", code, out)
+			}
+			for _, w := range tt.want {
+				if !strings.Contains(errs, w) {
+					t.Errorf("stderr = %q; want it to name %q", errs, w)
+				}
+			}
+			if read(t, dir, "Containerfile") != containerfile {
+				t.Error("the Containerfile was rewritten")
+			}
+			for _, f := range []string{"pyproject.toml", "uv.lock"} {
+				if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
+					t.Errorf("%s was written", f)
+				}
+			}
+			if tt.failing != "" && strings.Count(log.String(), "retrying") != 2 {
+				t.Errorf("log = %q; want two retries, for three attempts", log.String())
 			}
 		})
 	}
 }
 
-// TestYankedUpstreamPin is a release the requirements pin with == that
-// PyPI has since yanked: pip still installs it, so the tool keeps it, says
-// so in the lock and in a note, and exits 0. One pins.txt names is refused.
-func TestYankedUpstreamPin(t *testing.T) {
+// TestSetChecksumNeverRewritten is a checksum that is set but that its
+// download no longer matches: the run fails naming it, and the
+// Containerfile keeps it.
+func TestSetChecksumNeverRewritten(t *testing.T) {
 	t.Parallel()
-	src, _ := servers(t, "six")
-	dir := repo(t, requirements)
-	code, _, errs := runIn(t, src, dir)
-	if code != 0 {
-		t.Fatalf("run() = %d, stderr %q; want 0", code, errs)
+	up, dir, _, _ := fixture(t, "demo\ngdrive\n", sources)
+	const other = "0000000000000000000000000000000000000000000000000000000000000000"
+	cf := strings.Replace(filledContainerfile(), sumOf(downloads["CALIBRE_WEB_SHA256"]), other, 1)
+	write(t, dir, "Containerfile", cf)
+	code, _, errs := runIn(t, up, dir)
+	if code != 1 || !strings.Contains(errs, "CALIBRE_WEB_SHA256 pins "+other) {
+		t.Errorf("generate = %d, %q; want 1, naming CALIBRE_WEB_SHA256", code, errs)
 	}
-	if !strings.Contains(errs, "note: six 1.17.0") || !strings.Contains(errs, "yanked") || !strings.Contains(errs, "broken metadata") {
-		t.Errorf("stderr = %q; want a note naming six 1.17.0, yanked, and PyPI's reason", errs)
-	}
-	if lock := read(t, dir, "python/requirements.lock"); !strings.Contains(lock, "# pinned by upstream; yanked on PyPI: broken metadata\nsix==1.17.0 \\\n") {
-		t.Errorf("requirements.lock =\n%s\nwant six's comment to say it is yanked, and why", lock)
-	}
-
-	src, _ = servers(t, "cryptography")
-	if code, _, errs = runIn(t, src, repo(t, requirements)); code != 1 || !strings.Contains(errs, "cryptography 50.0.2 is yanked") {
-		t.Errorf("run() with pins.txt's cryptography yanked = %d, stderr %q; want 1, naming it", code, errs)
+	if read(t, dir, "Containerfile") != cf {
+		t.Error("the Containerfile was rewritten")
 	}
 }
 
 func TestUsage(t *testing.T) {
 	t.Parallel()
 	var stdout, stderr bytes.Buffer
-	if code := run(t.Context(), []string{"extra"}, pins.Sources{}, &stdout, &stderr); code != 2 {
+	if code := run(t.Context(), []string{"extra"}, &pins.Upstream{}, &stdout, &stderr); code != 2 {
 		t.Errorf("run(extra) = %d, want 2", code)
 	}
 }
 
 // TestTyFollowsPython checks ty.toml's python-version is the
-// Containerfile's Python, held by -check and written with the locks, so
-// the pull request that brings a new DHI Python minor moves it too; and a
-// repository with no ty.toml, as an app with no Python of its own, gets
-// none.
+// Containerfile's Python, held by -check and written with the project, so
+// the pull request that brings a new DHI Python minor moves it too.
 func TestTyFollowsPython(t *testing.T) {
 	t.Parallel()
-	src, _ := servers(t)
-	dir := repo(t, requirements)
-	if code, out, errs := runIn(t, src, dir); code != 0 || strings.Contains(out, "ty.toml") {
-		t.Fatalf("generate with no ty.toml = %d, %q; stderr: %s; want 0, and no ty.toml", code, out, errs)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "ty.toml")); err == nil {
-		t.Error("generate wrote a ty.toml where there was none")
-	}
+	up, dir, _, _ := fixture(t, "demo\ngdrive\n", sources)
 	const ty = "[environment]\npython-version = \"3.14\"\n\n[terminal]\nerror-on-warning = true\n"
-	if err := os.WriteFile(filepath.Join(dir, "ty.toml"), []byte(ty), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if code, out, _ := runIn(t, src, dir, "-check"); code != 1 || !strings.Contains(out, "--- ty.toml") || !strings.Contains(out, `+python-version = "3.15"`) {
+	write(t, dir, "ty.toml", ty)
+	if code, out, _ := runIn(t, up, dir, "-check"); code != 1 || !strings.Contains(out, "--- ty.toml") || !strings.Contains(out, `+python-version = "3.15"`) {
 		t.Errorf("-check of ty.toml on 3.14 = %d,\n%s\nwant 1 and a diff moving it to the Containerfile's 3.15", code, out)
 	}
-	if code, out, errs := runIn(t, src, dir); code != 0 || !strings.Contains(out, "wrote ty.toml") {
+	if code, out, errs := runIn(t, up, dir); code != 0 || !strings.Contains(out, "wrote ty.toml") {
 		t.Fatalf("generate = %d, %q; stderr: %s; want 0, and ty.toml written", code, out, errs)
 	}
 	if got, want := read(t, dir, "ty.toml"), strings.Replace(ty, "3.14", "3.15", 1); got != want {
 		t.Errorf("ty.toml = %q, want %q", got, want)
+	}
+}
+
+// TestDrop is a package, divbast-reader, that requires another,
+// divbast-nose. With divbast-nose in sources.toml's drop, pyproject.toml
+// overrides it with a marker no platform meets, and uv locks
+// divbast-reader without it; -check fails, naming the override, once it
+// is taken out of pyproject.toml. A drop no package requires any more,
+// and one the project's own dependencies name, each fail, and nothing is
+// written.
+func TestDrop(t *testing.T) {
+	t.Parallel()
+	up, dir, _, _ := fixture(t, "divbast-reader\ngdrive\n", dropping)
+	if code, out, errs := runIn(t, up, dir); code != 0 || !strings.Contains(out, "wrote uv.lock") {
+		t.Fatalf("generate = %d, %q; stderr: %s", code, out, errs)
+	}
+	const override = "override-dependencies = [\n    \"divbast-nose ; sys_platform == 'never'\",\n]\n"
+	pyproject, lock := read(t, dir, "pyproject.toml"), read(t, dir, "uv.lock")
+	if !strings.Contains(pyproject, override) || !strings.Contains(lock, `name = "divbast-reader"`) || strings.Contains(lock, "[[package]]\nname = \"divbast-nose\"") {
+		t.Errorf("pyproject.toml =\n%s\nuv.lock =\n%s\nwant divbast-nose overridden, and divbast-reader locked without it", pyproject, lock)
+	}
+	if code, out, errs := runIn(t, up, dir, "-check"); code != 0 || out != "" {
+		t.Errorf("-check when current = %d, %q (stderr %q); want 0 and nothing", code, out, errs)
+	}
+	write(t, dir, "pyproject.toml", strings.Replace(pyproject, override, "", 1))
+	if code, out, _ := runIn(t, up, dir, "-check"); code != 1 || !strings.Contains(out, "+override-dependencies = [") {
+		t.Errorf("-check with the override removed = %d,\n%s\nwant 1 and a diff putting it back", code, out)
+	}
+	for name, tt := range map[string]struct{ upstream, want string }{
+		"no-longer-needed": {"demo\ngdrive\n", "drop divbast-nose is no longer needed"},
+		"named-directly":   {"divbast-reader\ndivbast-nose\ngdrive\n", "drop divbast-nose: the project's own dependencies name it"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			up, dir, _, _ := fixture(t, tt.upstream, dropping)
+			code, out, errs := runIn(t, up, dir)
+			if code != 1 || out != "" || !strings.Contains(errs, tt.want) {
+				t.Errorf("generate = %d, %q, stderr %q; want 1, nothing written, and %q", code, out, errs, tt.want)
+			}
+		})
 	}
 }
