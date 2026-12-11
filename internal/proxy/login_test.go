@@ -144,6 +144,22 @@ func waitReads(t *testing.T, rd *reader, n int) {
 	t.Fatalf("the helper was called %d times, want %d", rd.count(), n)
 }
 
+// waitIdle waits until the re-read loop has finished and nothing is held, so
+// that a request that comes next finds no read in flight to wait for.
+func waitIdle(t *testing.T, lh *LoginHeader) {
+	t.Helper()
+	for range 1000 {
+		lh.mu.Lock()
+		idle := lh.settled == nil && !lh.reading
+		lh.mu.Unlock()
+		if idle {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("the re-read loop did not go idle")
+}
+
 // within waits for ch, or says it did not come.
 func within(ch <-chan struct{}, d time.Duration) bool {
 	select {
@@ -321,6 +337,7 @@ func TestLoginHeaderTrustedUnaffected(t *testing.T) {
 
 	// While an unlisted request waits for a hung re-read, it still does.
 	waitReads(t, rd, 2)
+	waitIdle(t, lh)
 	hold := make(chan struct{})
 	defer close(hold)
 	rd.set("X-User", nil, hold)

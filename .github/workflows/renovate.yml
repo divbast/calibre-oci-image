@@ -9,12 +9,11 @@
 name: renovate
 
 on:
-  # Every morning. This cron is Renovate's only clock: the preset sets no
+  # Every 6 hours. This cron is Renovate's only clock: the preset sets no
   # schedule of its own, so a run GitHub starts late still opens its pull
-  # requests instead of finding itself outside a window. 17:43 UTC is 04:43
-  # in Melbourne under daylight saving, 03:43 outside it.
+  # requests instead of finding itself outside a window.
   schedule:
-    - cron: '43 17 * * *'
+    - cron: '43 5,11,17,23 * * *'
   # A tick on the Dependency Dashboard takes effect now, not tomorrow.
   issues:
     types: [edited]
@@ -41,11 +40,12 @@ permissions: {}
 jobs:
   renovate:
     name: renovate
-    uses: divbast/ci/.github/workflows/renovate.yml@1711b565139f7128cde74f0aaa165d37753be233 # v5.26.0
+    uses: divbast/ci/.github/workflows/renovate.yml@230d2067f3fd6c1e083bf8305e53f5e585719e08 # v7.5.0
     with:
       automerge: ${{ vars.CALIBRE_AUTOMERGE == 'enabled' }}
       # The DHI login, without which dhi.io answers nothing: Renovate looks
-      # up the pins of Docker Hardened Images with it. An app whose
+      # up the pins of Docker Hardened Images with it, and divbast-apt-lock
+      # pulls the images it resolves apt.lock.json in. An app whose
       # divbast/infra entry has no dhi = true reads both empty, and
       # Renovate runs with no host rule.
       dhi-username: ${{ vars.DHI_USERNAME }}

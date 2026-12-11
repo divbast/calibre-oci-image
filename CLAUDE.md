@@ -417,9 +417,19 @@ or read in upstream's source where the line says so:
 - **Every stage is a Docker Hardened Image, by digest**, verified by
   `divbast-verify-images` before anything builds, and every apt package a
   stage installs is DHI's: the toolchain stage deletes Debian's sources
-  first, so apt fails on anything DHI does not build. Each package is
-  pinned ` name=version \`, one a line, which Renovate's deb manager
-  reads; its regex excludes `;`, so ` key=…; \` lines are not packages
+  first, so apt fails on anything DHI does not build. The packages are
+  `apt.toml`'s roots, `name=version`, per stage; divbast/ci's
+  `divbast-apt-lock` resolves them for amd64 and arm64 into
+  `apt.lock.json`, every dependency at its exact build and with its
+  `.deb`'s sha256, and each stage installs or downloads exactly that list
+  with ci's `apt-locked`, from the build context `divbast-ci`. A package
+  a root needs at its exact build is a root beside it (libssl3t64 with
+  libssl-dev, whose older build the `-dev` image has; libcurl4t64 with
+  curl): apt keeps an installed build, and never goes back to an older
+  one, to meet an exact dependency, and refuses the root instead. The
+  runtimelibs stage is resolved against the runtime's packages, and its
+  `allow_unmet` names the two Mesa dependencies the stage's own
+  `apt-get check` allows. `just lint` runs `divbast-apt-lock -check`
 - **Calibre's bundle must be signed by `keys/calibre-release.asc`**, the
   release key, fingerprint `3CE1780F78DD88DF45194FD706BC317B515ACE7C`,
   which must be the one primary key in the file. The bundle is held to
@@ -594,8 +604,16 @@ input and merges it once every check passes, while `CALIBRE_AUTOMERGE` is
   Containerfile's `COPY --from` lines;
 - each line of `python/pins.txt`, from PyPI;
 - the DHI images, the Python runtime and `-dev` grouped by the app
-  preset, and the packages of the toolchain and runtimelibs stages,
-  grouped here as `DHI build packages`.
+  preset, and the roots of `apt.toml`'s toolchain and runtimelibs stages,
+  grouped as `DHI build packages` by divbast/renovate-config's manager
+  over `apt.toml`;
+- DHI's index date in `apt.toml`, at most daily. Every change to
+  `apt.toml`, this and the images' included, runs
+  `go run ./cmd/divbast-ci-checkout` and
+  `go -C .ci run ./cmd/divbast-apt-lock -C ..`, so `apt.lock.json` moves
+  in the same PR. `cmd/divbast-ci-checkout/main.go` is a byte-for-byte
+  copy of ci's, under its own BSD-2-Clause licence, which `go-lint`
+  checks.
 
 Renovate proposes no pin past `python/renovate-bounds.json`'s bounds,
 nor Cython past `renovate.json`'s own rule. A PR that moves Calibre,
@@ -635,6 +653,8 @@ that `pins.txt` does not have fails that task, naming the line to add.
   `divbast-scan` over it and the published `:latest`
 - `go run ./cmd/divbast-pins`: the locks from the pins, the empty
   checksums, and `IMAGE_PAIR`
+- `go -C .ci run ./cmd/divbast-apt-lock -C ..`, with `DHI_USERNAME` and
+  `DHI_TOKEN` set and Docker running: `apt.lock.json` from `apt.toml`
 - `just ci`: every gate, locally. Run this before committing
 
 ## Code quality

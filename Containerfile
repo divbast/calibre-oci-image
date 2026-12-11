@@ -43,46 +43,23 @@ FROM ${RUNTIME_IMAGE} AS runtime
 # The tools every build stage below uses, from DHI's own repository alone:
 # Debian's sources are deleted first, so apt takes nothing DHI does not
 # build, and a package DHI does not build fails the build rather than
-# coming from Debian. Each package is pinned, one name=version a line, to
-# DHI's build, which Renovate's deb manager reads; DHI deletes a
-# superseded build, so a pin can fail the build until Renovate's PR moves
-# it. Beside SABnzbd's set: xz for Calibre's bundle and Ghostscript's
-# tarball, gpgv for the bundle's signature, and the headers that
-# ImageMagick, Ghostscript and the Python packages with C code build
+# coming from Debian. The packages are apt.toml's toolchain stage,
+# installed by ci's apt-locked at exactly the builds apt.lock.json locks
+# for the architecture, every dependency included, and nothing more:
+# divbast-apt-lock resolves the lock, and Renovate moves apt.toml and
+# regenerates it. Beside SABnzbd's set: xz for Calibre's bundle and
+# Ghostscript's tarball, gpgv for the bundle's signature, and the headers
+# that ImageMagick, Ghostscript and the Python packages with C code build
 # against. Python's headers come with the image.
 FROM dhi.io/python:3.15.2-debian13-dev@sha256:f1e7def2527bba3205749c11b13b401c5ec2e0bd3ef91f71be380c0e64a95ae0 AS toolchain
+ARG TARGETARCH
+# divbast-ci is the named build context ci's builds pass, which hadolint cannot know
+# hadolint ignore=DL3022
+COPY --from=divbast-ci share/apt-lock/apt-locked /usr/local/bin/
+COPY apt.lock.json /tmp/
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN rm /etc/apt/sources.list.d/debian.sources \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends \
-        binutils=2.44-3+deb13u0+dhi10 \
-        cargo=1.100.1-0 \
-        curl=8.14.1-2+deb13u7+dhi1 \
-        g++=4:14.2.0-1+deb13u0+dhi0 \
-        gcc=4:14.2.0-1+deb13u0+dhi0 \
-        git=1:2.47.3-0+deb13u1+dhi4 \
-        gpg=2.4.7-21+deb13u1+dhi5 \
-        gpg-agent=2.4.7-21+deb13u1+dhi5 \
-        gpgv=2.4.7-21+deb13u1+dhi5 \
-        gzip=1.13-1+deb13u1+dhi1 \
-        libffi-dev=3.4.8-2+deb13u0+dhi2 \
-        libfreetype-dev=2.13.3+dfsg-1+deb13u2+dhi0 \
-        libjpeg62-turbo-dev=1:2.1.5-4+deb13u0+dhi0 \
-        liblcms2-dev=2.16-2+deb13u2+dhi2 \
-        libldap-dev=2.6.10+dfsg-1+deb13u0+dhi1 \
-        libopenjp2-7-dev=2.5.3-2.1~deb13u2+dhi3 \
-        libpng-dev=1.6.48-1+deb13u6+dhi0 \
-        libsasl2-dev=2.1.28+dfsg1-9+deb13u0+dhi2 \
-        libssl-dev=3.5.9-1~deb13u1+dhi3 \
-        libtiff-dev=4.7.0-3+deb13u3+dhi3 \
-        libwebp-dev=1.5.0-0.1+deb13u0+dhi0 \
-        libxml2-dev=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi3 \
-        libxslt1-dev=1.1.35-1.2+deb13u3+dhi2 \
-        make=4.4.1-2+deb13u0+dhi1 \
-        pkgconf=1.8.1-4+deb13u0+dhi1 \
-        rustc=1.100.1-0 \
-        xz-utils=5.8.1-1+deb13u2+dhi0 \
-        zlib1g-dev=1:1.3.dfsg+really1.3.1-1+deb13u1+dhi0 \
+    && apt-locked install toolchain \
     && rm -rf /var/lib/apt/lists/*
 # The check each native binary below must pass: position-independent, bound
 # at load, with a read-only relocation table, and needing no library the
@@ -115,8 +92,10 @@ done
 EOF
 
 # The system libraries Calibre's bundle, Calibre-Web, ImageMagick and
-# Ghostscript need beyond the runtime's own, from DHI's repository: each a
-# pinned .deb, unpacked into /out, which the image takes as it is. A
+# Ghostscript need beyond the runtime's own, from DHI's repository:
+# apt.toml's runtimelibs stage, each .deb downloaded by ci's apt-locked at
+# the build and sha256 apt.lock.json locks for the architecture, and
+# unpacked into /out, which the image takes as it is. A
 # runtime has no dpkg to install them, so each package's control file goes
 # to /var/lib/dpkg/status.d/<name>, as DHI lists the runtime's own
 # packages there, and the scanners read it. Each package's md5sums, the
@@ -126,7 +105,8 @@ EOF
 # package, such as libsystemd0's, reads as a second package of its own.
 # The build fails unless every package that has an md5sums ships it. The
 # list is the packages the bundle and the tools link, and every package
-# those depend on, as apt resolved them against the runtime's packages:
+# those depend on, as divbast-apt-lock resolved them against the runtime's
+# packages:
 # libglvnd's libOpenGL, libEGL and libGLX, the X11 client libraries, NSS
 # and NSPR, ALSA's library and libudev, which QtWebEngine links, PCRE2 and
 # libmount, which the bundle's GLib links, fontconfig and a font,
@@ -142,90 +122,18 @@ EOF
 # z3 it brings: Calibre draws its PDFs with no GPU, and works without it.
 # So libegl1's and libglx0's entries in status.d name a dependency,
 # libegl-mesa0 and libglx-mesa0, that the image does not have, and these
-# two alone are allowed when apt-get check proves the rest: every other
-# package's dependencies are met by the runtime's packages and these. No
-# maintainer script runs, and none is needed: the libraries are found in
-# the loader's default directories.
+# two alone are allowed, by apt.toml's allow_unmet and by this stage, when
+# apt-get check proves the rest: every other package's dependencies are
+# met by the runtime's packages and these. No maintainer script runs, and
+# none is needed: the libraries are found in the loader's default
+# directories.
 FROM toolchain AS runtimelibs
+ARG TARGETARCH
 COPY --from=runtime /var/lib/dpkg/status.d /runtime/var/lib/dpkg/status.d
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 WORKDIR /tmp/debs
-RUN apt-get update; \
+RUN apt-locked download runtimelibs /tmp/debs; \
     install -d /out/var/lib/dpkg/status.d; \
-    apt-get download \
-        fontconfig-config=2.15.0-2.3+deb13u0+dhi0 \
-        fonts-dejavu-core=2.37-8+deb13u0+dhi0 \
-        fonts-dejavu-mono=2.37-8+deb13u0+dhi0 \
-        libasound2-data=1.2.14-1+deb13u1+dhi0 \
-        libasound2t64=1.2.14-1+deb13u1+dhi0 \
-        libasyncns0=0.8-6+deb13u0+dhi0 \
-        libblkid1=2.41.5-0+deb13u1+dhi3 \
-        libbrotli1=1.1.0-2+deb13u1+dhi2 \
-        libc-bin=2.41-12+deb13u5+dhi1 \
-        libcap2=1:2.75-10+deb13u1+dhi1 \
-        libdbus-1-3=1.16.2-2+deb13u0+dhi1 \
-        libdeflate0=1.23-2+deb13u0+dhi0 \
-        libdrm-common=2.4.124-2+deb13u0+dhi0 \
-        libdrm2=2.4.124-2+deb13u0+dhi0 \
-        libegl1=1.7.0-1+deb13u0+dhi1 \
-        libflac14=1.5.0+ds-2+deb13u0+dhi0 \
-        libflite1=2.2-7+deb13u0+dhi0 \
-        libfontconfig1=2.15.0-2.3+deb13u0+dhi0 \
-        libfreetype6=2.13.3+dfsg-1+deb13u2+dhi0 \
-        libgcrypt20=1.11.0-7+deb13u1+dhi1 \
-        libglvnd0=1.7.0-1+deb13u0+dhi1 \
-        libglx0=1.7.0-1+deb13u0+dhi1 \
-        libgpg-error0=1.51-4+deb13u0+dhi2 \
-        libjbig0=2.1-6.1+deb13u0+dhi1 \
-        libjpeg62-turbo=1:2.1.5-4+deb13u0+dhi0 \
-        liblcms2-2=2.16-2+deb13u2+dhi2 \
-        libldap2=2.6.10+dfsg-1+deb13u0+dhi1 \
-        liblerc4=4.0.0+ds-5+deb13u0+dhi1 \
-        libmagic-mgc=1:5.46-5+deb13u0+dhi1 \
-        libmagic1t64=1:5.46-5+deb13u0+dhi1 \
-        libmount1=2.41.5-0+deb13u1+dhi3 \
-        libnspr4=2:4.36-1+deb13u0+dhi1 \
-        libnss3=2:3.134-1+deb13u0+dhi0 \
-        libogg0=1.3.5-3+deb13u0+dhi0 \
-        libopengl0=1.7.0-1+deb13u0+dhi1 \
-        libopenjp2-7=2.5.3-2.1~deb13u2+dhi3 \
-        libopus0=1.5.2-2+deb13u0+dhi0 \
-        libpcre2-8-0=10.46-1~deb13u3+dhi0 \
-        libpng16-16t64=1.6.48-1+deb13u6+dhi0 \
-        libpulse0=17.0+dfsg1-2+deb13u0+dhi0 \
-        libsasl2-2=2.1.28+dfsg1-9+deb13u0+dhi2 \
-        libsasl2-modules-db=2.1.28+dfsg1-9+deb13u0+dhi2 \
-        libselinux1=3.8.1-1+deb13u0+dhi2 \
-        libsharpyuv0=1.5.0-0.1+deb13u0+dhi0 \
-        libsndfile1=1.2.2-2+deb13u1+dhi4 \
-        libsystemd0=257.13-1~deb13u1+dhi2 \
-        libtiff6=4.7.0-3+deb13u3+dhi3 \
-        libudev1=257.13-1~deb13u1+dhi2 \
-        libvorbis0a=1.3.7-3+deb13u0+dhi0 \
-        libvorbisenc2=1.3.7-3+deb13u0+dhi0 \
-        libwayland-client0=1.23.1-3+deb13u0+dhi0 \
-        libwayland-cursor0=1.23.1-3+deb13u0+dhi0 \
-        libwayland-egl1=1.23.1-3+deb13u0+dhi0 \
-        libwebp7=1.5.0-0.1+deb13u0+dhi0 \
-        libwebpdemux2=1.5.0-0.1+deb13u0+dhi0 \
-        libwebpmux3=1.5.0-0.1+deb13u0+dhi0 \
-        libx11-6=2:1.8.12-1+deb13u0+dhi0 \
-        libx11-data=2:1.8.12-1+deb13u0+dhi0 \
-        libx11-xcb1=2:1.8.12-1+deb13u0+dhi0 \
-        libxau6=1:1.0.11-1+deb13u0+dhi0 \
-        libxcb-shape0=1.17.0-2+deb13u0+dhi3 \
-        libxcb-shm0=1.17.0-2+deb13u0+dhi3 \
-        libxcb-xfixes0=1.17.0-2+deb13u0+dhi3 \
-        libxcb1=1.17.0-2+deb13u0+dhi3 \
-        libxdmcp6=1:1.1.5-1+deb13u0+dhi0 \
-        libxext6=2:1.3.4-1+deb13u0+dhi1 \
-        libxkbcommon0=1.7.0-2+deb13u0+dhi0 \
-        libxml2=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi3 \
-        libxrandr2=2:1.5.4-1+deb13u0+dhi0 \
-        libxrender1=1:0.9.12-1+deb13u0+dhi1 \
-        libxslt1.1=1.1.35-1.2+deb13u3+dhi2 \
-        xkb-data=2.42-1+deb13u0+dhi0 \
-        ; \
     for deb in /tmp/debs/*.deb; do \
         name=$(dpkg-deb -f "${deb}" Package); \
         if [[ -e "/runtime/var/lib/dpkg/status.d/${name}" ]]; then \
@@ -259,7 +167,7 @@ RUN apt-get update; \
     if comm -23 /tmp/unmet /tmp/allowed | grep . \
         || { [[ ! -s /tmp/unmet ]] && ! apt-get check -o Dir::State::status=/tmp/status >/dev/null 2>&1; }; then \
         cat /tmp/check >&2; \
-        echo "ERROR: a runtime package needs one the Containerfile does not download: add it to the list above" >&2; \
+        echo "ERROR: a runtime package needs one apt.lock.json does not download: add it to the runtimelibs stage of apt.toml and regenerate the lock" >&2; \
         exit 1; \
     fi; \
     rm -rf /out/usr/share/man /out/usr/share/lintian /out/usr/share/bug /tmp/debs/*.deb /tmp/status /tmp/check /tmp/unmet /tmp/allowed /tmp/ctl /var/lib/apt/lists/*; \
