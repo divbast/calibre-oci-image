@@ -15,6 +15,7 @@
 package pins
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -51,6 +52,10 @@ type Generated struct {
 	// Ty is ty.toml with its python-version the Containerfile's Python,
 	// or nil when the repository has none.
 	Ty []byte
+	// Drop are sources.toml's drop, normalised, and Undropped is
+	// pyproject.toml without their overrides, which CheckDrops resolves.
+	Drop      []string
+	Undropped []byte
 	// Notes are what a person should know though nothing failed: each
 	// checksum filled in.
 	Notes []string
@@ -139,13 +144,23 @@ func Generate(ctx context.Context, up *Upstream, root *os.Root) (*Generated, err
 			build = append(build, r)
 		}
 	}
-	var drop []string
 	for _, d := range src.Drop {
-		if n := Normalize(d.Name); !slices.Contains(drop, n) {
-			drop = append(drop, n)
+		n := Normalize(d.Name)
+		for _, r := range deps {
+			if Normalize(requirementName(r)) == n {
+				return nil, fmt.Errorf("%s: drop %s: the project's own dependencies name it, so it cannot be dropped: leave it out of upstream's with leave_out, or take it out of extra", SourcesPath, d.Name)
+			}
+		}
+		if !slices.Contains(g.Drop, n) {
+			g.Drop = append(g.Drop, n)
 		}
 	}
-	if g.Pyproject, err = Pyproject(&Project{Python: args.PythonVersion, Dependencies: deps, Build: build, Drop: drop}); err != nil {
+	p := Project{Python: args.PythonVersion, Dependencies: deps, Build: build}
+	if g.Undropped, err = Pyproject(&p); err != nil {
+		return nil, err
+	}
+	p.Drop = g.Drop
+	if g.Pyproject, err = Pyproject(&p); err != nil {
 		return nil, err
 	}
 	return g, nil
@@ -240,4 +255,28 @@ func Lock(ctx context.Context, up *Upstream, pyproject, lock []byte) ([]byte, er
 		return nil, err
 	}
 	return os.ReadFile(filepath.Join(dir, LockPath)) //nolint:gosec // G304: the file uv just wrote in this function's own directory
+}
+
+// CheckDrops fails if any of g's drops is no longer needed: it has uv
+// lock g.Undropped, keeping lock's versions, and each dropped package
+// must be in what uv resolves, so some package still requires it. A
+// resolve that fails is an error too: it cannot say.
+func CheckDrops(ctx context.Context, up *Upstream, g *Generated, lock []byte) error {
+	if len(g.Drop) == 0 {
+		return nil
+	}
+	undropped, err := Lock(ctx, up, g.Undropped, lock)
+	if err != nil {
+		return fmt.Errorf("resolve without %s's drop, to see each is still needed: %w", SourcesPath, err)
+	}
+	var stale []string
+	for _, n := range g.Drop {
+		if !bytes.Contains(undropped, []byte("[[package]]\nname = \""+n+"\"\n")) {
+			stale = append(stale, n)
+		}
+	}
+	if len(stale) > 0 {
+		return fmt.Errorf("%s: drop %s is no longer needed: no package of the set requires it, so take it out", SourcesPath, strings.Join(stale, ", "))
+	}
+	return nil
 }

@@ -147,8 +147,8 @@ func (s *server) set(upstream string) {
 // until the server changes it, served by a stand-in for GitHub that also
 // serves the downloads, and a uv that resolves offline from a directory of
 // wheels alone, with a cache of its own, which holds demo 1.0 and 2.0,
-// gdrive 1.0, divbast-reader 1.0, which requires divbast-nose, which the
-// index does not hold, and setuptools for
+// gdrive 1.0, divbast-reader 1.0, which requires divbast-nose 1.0, and
+// setuptools for
 // the build group. python/sources.toml is sources, with BASE for the
 // server's URL.
 func fixture(t *testing.T, upstream, sources string) (up *pins.Upstream, dir string, srv *server, log *bytes.Buffer) {
@@ -186,6 +186,7 @@ func fixture(t *testing.T, upstream, sources string) (up *pins.Upstream, dir str
 	wheel(t, wheels, "demo", "2.0")
 	wheel(t, wheels, "gdrive", "1.0")
 	wheel(t, wheels, "divbast-reader", "1.0", "divbast-nose>=1")
+	wheel(t, wheels, "divbast-nose", "1.0")
 	wheel(t, wheels, "setuptools", "80.0")
 	dir = t.TempDir()
 	if err = os.Mkdir(filepath.Join(dir, "python"), 0o750); err != nil {
@@ -416,26 +417,23 @@ func TestTyFollowsPython(t *testing.T) {
 	}
 }
 
-// TestDrop is a package, divbast-reader, that requires one the index does
-// not hold, divbast-nose: with it in sources.toml's drop, pyproject.toml overrides it
-// with a marker no platform meets, uv locks divbast-reader without it, and -check
-// fails, naming the override, once it is taken out of pyproject.toml. With
-// no drop, uv cannot resolve divbast-reader, so the override is what the lock
-// rests on.
+// TestDrop is a package, divbast-reader, that requires another,
+// divbast-nose. With divbast-nose in sources.toml's drop, pyproject.toml
+// overrides it with a marker no platform meets, and uv locks
+// divbast-reader without it; -check fails, naming the override, once it
+// is taken out of pyproject.toml. A drop no package requires any more,
+// and one the project's own dependencies name, each fail, and nothing is
+// written.
 func TestDrop(t *testing.T) {
 	t.Parallel()
-	up, dir, _, _ := fixture(t, "divbast-reader\ngdrive\n", sources)
-	if code, _, errs := runIn(t, up, dir); code != 1 || !strings.Contains(errs, "divbast-nose") {
-		t.Errorf("generate with nose not dropped = %d, %q; want 1, uv naming nose", code, errs)
-	}
-	up, dir, _, _ = fixture(t, "divbast-reader\ngdrive\n", dropping)
+	up, dir, _, _ := fixture(t, "divbast-reader\ngdrive\n", dropping)
 	if code, out, errs := runIn(t, up, dir); code != 0 || !strings.Contains(out, "wrote uv.lock") {
 		t.Fatalf("generate = %d, %q; stderr: %s", code, out, errs)
 	}
 	const override = "override-dependencies = [\n    \"divbast-nose ; sys_platform == 'never'\",\n]\n"
 	pyproject, lock := read(t, dir, "pyproject.toml"), read(t, dir, "uv.lock")
 	if !strings.Contains(pyproject, override) || !strings.Contains(lock, `name = "divbast-reader"`) || strings.Contains(lock, "[[package]]\nname = \"divbast-nose\"") {
-		t.Errorf("pyproject.toml =\n%s\nuv.lock =\n%s\nwant nose overridden, and reader locked without it", pyproject, lock)
+		t.Errorf("pyproject.toml =\n%s\nuv.lock =\n%s\nwant divbast-nose overridden, and divbast-reader locked without it", pyproject, lock)
 	}
 	if code, out, errs := runIn(t, up, dir, "-check"); code != 0 || out != "" {
 		t.Errorf("-check when current = %d, %q (stderr %q); want 0 and nothing", code, out, errs)
@@ -443,5 +441,18 @@ func TestDrop(t *testing.T) {
 	write(t, dir, "pyproject.toml", strings.Replace(pyproject, override, "", 1))
 	if code, out, _ := runIn(t, up, dir, "-check"); code != 1 || !strings.Contains(out, "+override-dependencies = [") {
 		t.Errorf("-check with the override removed = %d,\n%s\nwant 1 and a diff putting it back", code, out)
+	}
+	for name, tt := range map[string]struct{ upstream, want string }{
+		"no-longer-needed": {"demo\ngdrive\n", "drop divbast-nose is no longer needed"},
+		"named-directly":   {"divbast-reader\ndivbast-nose\ngdrive\n", "drop divbast-nose: the project's own dependencies name it"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			up, dir, _, _ := fixture(t, tt.upstream, dropping)
+			code, out, errs := runIn(t, up, dir)
+			if code != 1 || out != "" || !strings.Contains(errs, tt.want) {
+				t.Errorf("generate = %d, %q, stderr %q; want 1, nothing written, and %q", code, out, errs, tt.want)
+			}
+		})
 	}
 }
