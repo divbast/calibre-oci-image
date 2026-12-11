@@ -939,7 +939,7 @@
       "allowedVersions": "<1.0,>=0.12.2"
     },
     {
-      "description": "typing-extensions: beautifulsoup4 4.15.0 requires >=4.0.0; Flask-Limiter 4.1.1 requires >=4.3; opentelemetry-api 1.45.3 requires >=4.5.0; selenium 4.54.0 requires <5.0,>=4.15.0; SQLAlchemy 2.1.9 requires >=4.6.0.",
+      "description": "typing-extensions: beautifulsoup4 4.15.0 requires >=4.0.0; Flask-Limiter 4.1.1 requires >=4.3; opentelemetry-api 1.46.1 requires >=4.5.0; selenium 4.54.0 requires <5.0,>=4.15.0; SQLAlchemy 2.1.9 requires >=4.6.0.",
       "matchManagers": [
         "custom.regex"
       ],
