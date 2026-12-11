@@ -57,7 +57,8 @@ repository alone.
   and libraries. A source release's own build tool runs once while the
   network is on, as the file is fetched, to read its metadata, from a
   build venv that holds only the build tools `uv.lock` names. `pip check`
-  then holds every package to what it requires. Calibre-Web serves its
+  then holds every package to what it requires, but for one that
+  `python/sources.toml` drops. Calibre-Web serves its
   pages through gevent, one of those packages.
 - `runtimelibs` adds the system libraries that Calibre's build,
   Calibre-Web and the tools below need beyond the base's own: 72 packages

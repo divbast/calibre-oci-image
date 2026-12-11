@@ -467,14 +467,20 @@ or read in upstream's source where the line says so:
   need them; then every source release builds with
   `--no-build-isolation --check-build-dependencies`; cryptography builds
   against DHI's OpenSSL (`OPENSSL_NO_VENDOR=1`). `pip check` must pass,
-  the venv holds neither pip nor wheel, and `compileall` writes `-OO`
+  but for a missing package `pyproject.toml` overrides (`drop`), the
+  venv holds neither pip nor wheel, and `compileall` writes `-OO`
   bytecode with unchecked hashes
 - **Every module the venv installs imports, in the image**:
   `test/acceptance/imports` reads each distribution's `RECORD` in
   `/app/venv`, imports every top-level module under `-I -OO`, as the app
   runs, with no network and the contract's confinement, and fails naming
   each module that does not, with its distribution. There is no exclusion
-  list: a module that cannot import is the user's call
+  list: a module that cannot import is the user's call. The user's one
+  exception is `_yaml`, PyYAML's C-extension shim: PyYAML builds without
+  libyaml, since DHI's libyaml 0.2.5-2+dhi3 declares
+  `yaml_set_max_nest_level`, which PyYAML 6.0.4's C source also defines.
+  The test requires `_yaml` to fail, so once it imports, the test fails
+  until the exception is taken out
 - **The runtime packages are unpacked, not installed.** Each `.deb` is
   `dpkg-deb -x`'d into the image, with its control file, from
   `dpkg-deb -f`, as `/var/lib/dpkg/status.d/<name>`, byte for byte DHI's

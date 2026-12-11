@@ -350,11 +350,20 @@ RUN --network=none PATH="/opt/build/bin:${PATH}" CARGO_HOME=/cargo CARGO_NET_OFF
         --require-hashes -w /wheels -r /src/app.txt
 # The app's venv, at the path it has in the runtime, with no pip of its
 # own: every wheel installed into it by the build venv's pip, then pip's
-# own check that each package's requirements are met there. setuptools is
-# one of them, since pycountry asks for it, but neither pip nor wheel is.
+# own check that each package's requirements are met there. A missing
+# package passes only if pyproject.toml's override-dependencies drops it,
+# from python/sources.toml's drop, as uv did; any other line of pip's
+# fails. setuptools is one of them, since pycountry asks for it, but
+# neither pip nor wheel is.
 RUN --network=none python3 -m venv --without-pip /app/venv \
     && /opt/build/bin/pip --python /app/venv/bin/python install --no-index --no-deps /wheels/*.whl \
-    && /opt/build/bin/pip --python /app/venv/bin/python check \
+    && { /opt/build/bin/pip --python /app/venv/bin/python check > /tmp/pip-check || true; } \
+    && python3 -I -c 'import re, sys, tomllib; norm = lambda n: re.sub(r"[-_.]+", "-", n).lower(); \
+        dropped = {norm(re.split(r"[\s;<>=!~\[]", d, maxsplit=1)[0]) for d in tomllib.load(open(sys.argv[1], "rb"))["tool"]["uv"].get("override-dependencies", [])}; \
+        lines = open(sys.argv[2]).read().splitlines(); \
+        bad = [l for l in lines if l != "No broken requirements found." and not ((m := re.fullmatch(r"\S+ \S+ requires (\S+), which is not installed\.", l)) and norm(m[1]) in dropped)]; \
+        print(*lines, sep="\n"); sys.exit("ERROR: pip check: " + "; ".join(bad) if bad or not lines else 0)' \
+        /src/pyproject.toml /tmp/pip-check \
     && site=$(/app/venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))') \
     && for tool in pip wheel; do \
         if [[ -e "${site}/${tool}" ]]; then echo "ERROR: the venv holds ${tool}" >&2; exit 1; fi; \
