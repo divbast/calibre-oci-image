@@ -138,8 +138,8 @@ goodreads==0.3.2 \
     --hash=sha256:3a0b311a0b1a6b35bbff09b9e67e80a76ecb77720b2e81a682ac5e018ad35445
 
 # pins.txt: needed by google-api-python-client 2.202.0, which requires it, though upstream's list leaves it out
-google-api-core==2.45.0 \
-    --hash=sha256:9dd9d05baaa141d95a09eb99b30922fd8de5e43c2a9531cf4b501d1201339188
+google-api-core==2.46.0 \
+    --hash=sha256:3c2772e27f3712a1df05a788eb2728dd1d84363a02f0aaf8ef27d48efd49afed
 
 # pins.txt: upstream leaves it unpinned (>=2.73.00,<2.203.0)
 google-api-python-client==2.202.0 \
