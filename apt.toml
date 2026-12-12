@@ -28,7 +28,7 @@ date = "20261210121254"
 # request.
 [[stage]]
 name = "toolchain"
-image = "dhi.io/python:3.15.2-debian13-dev@sha256:f1e7def2527bba3205749c11b13b401c5ec2e0bd3ef91f71be380c0e64a95ae0"
+image = "dhi.io/python:3.15.3-debian13-dev@sha256:5dac1c7168d9ccc060e764ebed33d5337135701c7d6bad5e58674ee149aa6041"
 kind = "install"
 packages = [
   "binutils=2.44-3+deb13u0+dhi10",
@@ -73,8 +73,8 @@ packages = [
 # check allows, and no other.
 [[stage]]
 name = "runtimelibs"
-image = "dhi.io/python:3.15.2-debian13-dev@sha256:f1e7def2527bba3205749c11b13b401c5ec2e0bd3ef91f71be380c0e64a95ae0"
-status_image = "dhi.io/python:3.15.2-debian13@sha256:e8b42dfa624fca10140536ae2244c711c772f8fd03ee2f860bfb482299a05f1d"
+image = "dhi.io/python:3.15.3-debian13-dev@sha256:5dac1c7168d9ccc060e764ebed33d5337135701c7d6bad5e58674ee149aa6041"
+status_image = "dhi.io/python:3.15.3-debian13@sha256:47987f0722d43e4e3f750af4a3f4d1bd7f8354405d0429f1eb65f24331dd68ca"
 kind = "download"
 allow_unmet = ["libegl1:libegl-mesa0", "libglx0:libglx-mesa0"]
 packages = [
