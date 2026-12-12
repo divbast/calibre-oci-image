@@ -15,7 +15,7 @@
 [index]
 url = "https://dhi.io/deb/debian/main"
 suite = "trixie"
-date = "20261210121254"
+date = "20261212123649"
 
 # The tools every build stage uses: SABnzbd's set, with xz for Calibre's
 # bundle and Ghostscript's tarball, gpgv for the bundle's signature, and
