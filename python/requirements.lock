@@ -566,8 +566,8 @@ wtforms==3.3.2 \
     --hash=sha256:2fac992f39102d6268b06e05cdbdf37a7e9b9a4e103916d2dff1d09a080b531d
 
 # pins.txt: needed by goodreads 0.3.2, which requires it, though upstream's list leaves it out
-xmltodict==1.0.5 \
-    --hash=sha256:d6d5bf02920d0ccb2ad94d5649fd93a4d2e121cb75cc2a03b5debd4091a80223
+xmltodict==1.1.1 \
+    --hash=sha256:6bf5d7f787c3faa3d6925421162bc403bc8bc8294a915cbf710b23f3b7beed96
 
 # pins.txt: needed by importlib-metadata 9.0.0, which requires it, though upstream's list leaves it out
 zipp==4.1.2 \
