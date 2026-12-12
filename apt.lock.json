@@ -150,7 +150,7 @@
         {"package": "libxslt1.1=1.1.35-1.2+deb13u3+dhi2", "sha256": "b5f265720eba4b4cc3fb4ce431b4f5d9b7f8a9059d9903a3cdba6ef90fbec885"},
         {"package": "xkb-data=2.42-1+deb13u0+dhi0", "sha256": "b9e8f63efee5def8354e455d715385ef1dcd080825c908dc84b36e5a29b46895"}
       ],
-      "inputs": "sha256:bec73eed8f37ac04a0927e7d5f81c9d30c4f75febb8bb2518cbd2fc2828d134d"
+      "inputs": "sha256:35915f8cc8c70144a09eadc1bcd97ee9e02093749d837f4ed646b938d316dd57"
     },
     "toolchain": {
       "amd64": [
@@ -266,7 +266,6 @@
         {"package": "libxslt1.1=1.1.35-1.2+deb13u3+dhi2", "sha256": "1b5a8d35803fd38a9fb54eec983bd8c14eb4d0e4443937a8c8cc28e466f15be7"},
         {"package": "libzstd-dev=1.5.7+dfsg-1+deb13u1+dhi0", "sha256": "fb3f99d777ce699d9916814cf8843d22c5d2b8322bb01432c7a27d850945e307"},
         {"package": "make=4.4.1-2+deb13u0+dhi1", "sha256": "e8d472275c2bb38314c4e2eb18e82c0dbfdd57573a4a28bf3bcedf2137a5b8b0"},
-        {"package": "perl-base=5.40.1-6+deb13u1+dhi4", "sha256": "694e631e643d71fa1c50e988179f42361986ce045ee4289af5e54f048ab4e2da"},
         {"package": "perl-modules-5.40=5.40.1-6+deb13u1+dhi4", "sha256": "009c9a7cb2d9978f5eca4c9dfec9c751a18d100220ad1fd19d787bf1beecc8bf"},
         {"package": "perl=5.40.1-6+deb13u1+dhi4", "sha256": "649f49d0774fb289df9b2b25f074d5a927b54f89f461d2b10a715330b1926ec3"},
         {"package": "pinentry-curses=1.3.1-2+deb13u0+dhi3", "sha256": "f2bb7a1c69e823d175f887f1d5ded19f463bfdc417c6c9b511cd44449c9dc773"},
@@ -388,7 +387,6 @@
         {"package": "libxslt1.1=1.1.35-1.2+deb13u3+dhi2", "sha256": "b5f265720eba4b4cc3fb4ce431b4f5d9b7f8a9059d9903a3cdba6ef90fbec885"},
         {"package": "libzstd-dev=1.5.7+dfsg-1+deb13u1+dhi0", "sha256": "038d65df0e071250dba903c0c36eb3544f4fc739300fe962beb5651958710ee0"},
         {"package": "make=4.4.1-2+deb13u0+dhi1", "sha256": "ebf4dff5dedf0e77eecc26a5d98be15232f058f237fa0138d32134e47fc5cc36"},
-        {"package": "perl-base=5.40.1-6+deb13u1+dhi4", "sha256": "44a7eb6ef0181637c81596805173f3165e267513eb50ca7cc98d7f0be41c5e89"},
         {"package": "perl-modules-5.40=5.40.1-6+deb13u1+dhi4", "sha256": "009c9a7cb2d9978f5eca4c9dfec9c751a18d100220ad1fd19d787bf1beecc8bf"},
         {"package": "perl=5.40.1-6+deb13u1+dhi4", "sha256": "ddec65898e549fd9eb8bd51bab5f91009c57b1dbb40908c6beb3ce44b3475432"},
         {"package": "pinentry-curses=1.3.1-2+deb13u0+dhi3", "sha256": "c4c2b1db7f913ac4a7a07c23738630b35fd94adfd17f6524e90661adada8181f"},
@@ -398,7 +396,7 @@
         {"package": "xz-utils=5.8.1-1+deb13u2+dhi0", "sha256": "3bc531e5bf6c9884dcaf29916538c71821202fdb12f234eda992cd077719c9db"},
         {"package": "zlib1g-dev=1:1.3.dfsg+really1.3.1-1+deb13u1+dhi0", "sha256": "e63e4f6a6c73fb6727b0d25adc25626bd0c29fac3656361b892b815f329d1940"}
       ],
-      "inputs": "sha256:c4ae19717c4403f9acb6898f70383146c881cb5717a8135d29d7e124c6bfe6b5"
+      "inputs": "sha256:a301fb945febe5ef87b205d934a2930052513238c9ac6733cad40dd622a48845"
     }
   }
 }
