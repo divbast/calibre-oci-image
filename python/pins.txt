@@ -287,7 +287,7 @@ pillow==13.0.0
 proto-plus==1.29.0
 
 # needed by google-api-core 2.44.0, googleapis-common-protos 1.76.0, proto-plus 1.29.0, which require it, though upstream's list leaves it out
-protobuf==7.36.2
+protobuf==7.37.0
 
 # needed by py7zr 1.1.4, which requires it, though upstream's list leaves it out
 psutil==7.2.2

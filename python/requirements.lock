@@ -290,8 +290,8 @@ proto-plus==1.29.0 \
     --hash=sha256:8acd070469a7aaf43f440b022ef9757c8cac1a9f866e933f59ae98669ddc6c8b
 
 # pins.txt: needed by google-api-core 2.44.0, googleapis-common-protos 1.76.0, proto-plus 1.29.0, which require it, though upstream's list leaves it out
-protobuf==7.36.2 \
-    --hash=sha256:bdb3a345d48db958e6ce1f18e508beb0cc981d64f24088427549c866cd039f1e
+protobuf==7.37.0 \
+    --hash=sha256:34913c332e903b77d163aa93648243d050ad93687dae8fdd4ea88a0a88911e6f
 
 # pins.txt: needed by py7zr 1.1.4, which requires it, though upstream's list leaves it out; built from source
 psutil==7.2.2 \
