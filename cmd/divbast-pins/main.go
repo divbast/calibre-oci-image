@@ -17,28 +17,39 @@
 //     adds, each with its reason; leave_out, the packages of upstream's
 //     the image does not install, each with its reason; drop, packages
 //     another requires that nothing imports, each with its reason; and
-//     build, the build backends the source releases need.
+//     build, the build backends no source release names, or bounds the
+//     image adds to those they do.
 //
 // It downloads each file whose checksum ARG it holds the build to, and
-// fetches each requirements file, and each its -r lines name, each with
-// three attempts, and writes:
+// fetches each requirements file, and each its -r lines name, and each
+// source release uv.lock takes, each with three attempts, and writes:
 //   - the Containerfile, with each empty checksum ARG of the downloads the
 //     image checks set to the sha256 of the file its URL serves, and
 //     IMAGE_PAIR, the Calibre version and the first seven characters of
 //     Calibre-Web's commit. A checksum already set is never rewritten: one
 //     the file no longer matches is an error;
 //   - pyproject.toml: upstream's requirements, normalised, less
-//     leave_out's, then extra's, as the project's dependencies; build as
-//     the dependency group build; requires-python the Containerfile's
-//     Python; [tool.uv] exclude-newer = "3 days", so no resolve takes a
-//     release younger; and override-dependencies, each of drop's packages
-//     under the marker sys_platform == 'never', so uv never resolves it.
-//     A drop the dependencies name themselves is an error;
+//     leave_out's, then extra's, as the project's dependencies; as the
+//     dependency group build, one requirement for each build backend
+//     that build names, or that a source release of the app's packages
+//     uv.lock takes, one with no pure wheel, asks for in its
+//     pyproject.toml's [build-system] requires, under a marker the
+//     image's Linux CPython meets: its range the one that meets every
+//     ask, and asks no release meets together an error naming both; a
+//     backend the image itself builds from source is left out, and the
+//     release uv.lock holds must meet its asks; requires-python the
+//     Containerfile's Python; [tool.uv] exclude-newer = "3 days", so no
+//     resolve takes a release younger; and override-dependencies, each of
+//     drop's packages under the marker sys_platform == 'never', so uv
+//     never resolves it. A drop the dependencies name themselves is an
+//     error;
 //   - uv.lock, which uv lock resolves from it, keeping every version the
-//     uv.lock already there allows. A set uv cannot resolve fails with
-//     uv's own message, and nothing is written. Each drop must still be
-//     needed: uv resolves the set without the overrides too, and a drop
-//     that resolve does not hold is an error;
+//     uv.lock already there allows; then, while the build group the new
+//     lock's source releases ask for differs from the one it was locked
+//     with, it locks again with that group, four times at most. A set uv
+//     cannot resolve fails with uv's own message, and nothing is written.
+//     Each drop must still be needed: uv resolves the set without the
+//     overrides too, and a drop that resolve does not hold is an error;
 //   - ty.toml, when DIR has one: its python-version, set to that Python.
 //
 // uv comes from PATH, as mise.toml pins it, and needs that Python, which
@@ -48,11 +59,11 @@
 // leaves each as it was.
 //
 // Renovate runs it in each pull request that moves Calibre, Calibre-Web,
-// Ghostscript or the DHI Python. With -check it writes nothing: it prints
-// a unified diff of the Containerfile, pyproject.toml and ty.toml where
-// they differ from what the sources give, and then has uv check, offline,
-// that uv.lock is what pyproject.toml resolves to; it exits 1 if any is
-// stale.
+// Ghostscript, the DHI Python or uv.lock. With -check it writes nothing:
+// it prints a unified diff of the Containerfile, pyproject.toml and
+// ty.toml where they differ from what the sources and the source releases
+// the uv.lock there takes give, and then has uv check, offline, that
+// uv.lock is what pyproject.toml resolves to; it exits 1 if any is stale.
 //
 // Exit codes:
 //
@@ -118,10 +129,6 @@ func run(ctx context.Context, args []string, up *pins.Upstream, stdout, stderr i
 	for _, n := range g.Notes {
 		complain(stderr, "note: %s", n)
 	}
-	files := map[string][]byte{pins.ContainerfilePath: g.Containerfile, pins.PyprojectPath: g.Pyproject}
-	if g.Ty != nil {
-		files[pins.TyPath] = g.Ty
-	}
 	old := map[string][]byte{}
 	for _, p := range []string{pins.ContainerfilePath, pins.PyprojectPath, pins.TyPath, pins.LockPath} {
 		data, readErr := root.ReadFile(p)
@@ -131,13 +138,28 @@ func run(ctx context.Context, args []string, up *pins.Upstream, stdout, stderr i
 		}
 		old[p] = data
 	}
+	backends := pins.NewBackends(up, g)
+	var lock []byte
 	if *check {
-		return checkFiles(ctx, up, *dir, files, old, stdout, stderr)
-	}
-	lock, err := pins.Lock(ctx, up, g.Pyproject, old[pins.LockPath])
-	if err != nil {
+		// the build group the committed lock's source releases ask for
+		build, forErr := backends.For(ctx, g.Pyproject, old[pins.LockPath])
+		if forErr == nil {
+			forErr = g.Render(build)
+		}
+		if forErr != nil {
+			complain(stderr, "the build backends of %s's source releases cannot be read from it: run go run ./cmd/%s, and commit what it writes\n%v", pins.LockPath, name, forErr)
+			return 1
+		}
+	} else if lock, err = pins.Settle(ctx, up, g, backends, old[pins.LockPath]); err != nil {
 		complain(stderr, "%v", err)
 		return 1
+	}
+	files := map[string][]byte{pins.ContainerfilePath: g.Containerfile, pins.PyprojectPath: g.Pyproject}
+	if g.Ty != nil {
+		files[pins.TyPath] = g.Ty
+	}
+	if *check {
+		return checkFiles(ctx, up, *dir, files, old, stdout, stderr)
 	}
 	if err = pins.CheckDrops(ctx, up, g, lock); err != nil {
 		complain(stderr, "%v", err)

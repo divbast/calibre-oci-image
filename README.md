@@ -997,8 +997,8 @@ check passes:
   image in one pull request, and the packages of the toolchain and
   runtimelibs stages, all in one pull request.
 
-A pull request that moves Calibre, Calibre-Web, Ghostscript or the DHI
-Python runs `go run ./cmd/divbast-pins` too, which fills in the checksums
+A pull request that moves Calibre, Calibre-Web, Ghostscript, the DHI
+Python or a Python package runs `go run ./cmd/divbast-pins` too, which fills in the checksums
 the update emptied, writes `pyproject.toml` again from Calibre-Web's
 requirements at the new commit, has uv lock it into `uv.lock`, and writes
 `IMAGE_PAIR`, so they all move together. A set of requirements that no
@@ -1011,9 +1011,11 @@ Containerfile builds; the packages of theirs the image leaves out,
 PyDrive2 and oauth2client, each with its reason; the packages another
 requires that nothing imports, which uv never resolves: nose, which
 goodreads lists and which no longer imports on this Python; and the
-build tools the source releases need, which never ship. `pyproject.toml`
+build tools no source release names, which never ship. `pyproject.toml`
 is generated from it: Calibre-Web's ranges, as they are, and no release
-under 3 days old. Renovate moves a package within those ranges alone, so
+under 3 days old. Its build group is generated too, from the
+`[build-system]` of each source release `uv.lock` takes, so a release
+that needs other build tools brings them in its own pull request. Renovate moves a package within those ranges alone, so
 it proposes nothing the build would refuse.
 
 The repository variable `CALIBRE_AUTOMERGE` stops Renovate merging when
