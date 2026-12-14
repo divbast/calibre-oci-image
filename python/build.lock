@@ -46,8 +46,8 @@ pyproject-metadata==0.12.1 \
     --hash=sha256:f7162d580a96386a8eb096da06215f981f547d1490f03055ef99e323bc2da427
 
 # pins.txt: builds levenshtein, rapidfuzz from source
-scikit-build-core==1.1.2 \
-    --hash=sha256:7f4f959a467692db50bdd1ea7ce1507f2c7972e6023b753ee302d169bc4cec85
+scikit-build-core==1.2.0 \
+    --hash=sha256:f9f39809abdf23995bd146995da80372d5304ab74cda4adce2b5ef2d19d114a5
 
 # pins.txt: builds inflate64, pybcj, pyppmd from source
 setuptools-scm==10.3.4 \
