@@ -422,8 +422,8 @@ scholarly==1.7.11 \
     --hash=sha256:be404853e0d020254de32d2050c54dc201f1f36efa4a9d3f8e740d3be4361b20
 
 # pins.txt: needed by scholarly 1.7.11, which requires it, though upstream's list leaves it out
-selenium==4.54.0 \
-    --hash=sha256:8345ac0da0f62171f234baf4e2f7b85a92a5aafa47f9a5be281e3a94137dcd7a
+selenium==4.55.0 \
+    --hash=sha256:3fe8cd8ecf5412335ae3947d01f8dd304a1697871af2f09d0387ea614deb1844
 
 # pins.txt: needed by pycountry 22.3.5, which requires it, though upstream's list leaves it out
 setuptools==84.2.1 \

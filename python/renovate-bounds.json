@@ -42,7 +42,7 @@
       "allowedVersions": "<4.16.0,>=4.0.1"
     },
     {
-      "description": "certifi: upstream asks for >=2026.10.18,<2026.11.20; requests 2.34.2 requires >=2023.5.7; selenium 4.54.0 requires >=2026.10.23.",
+      "description": "certifi: upstream asks for >=2026.10.18,<2026.11.20; requests 2.34.2 requires >=2023.5.7; selenium 4.55.0 requires >=2026.10.23.",
       "matchManagers": [
         "custom.regex"
       ],
@@ -913,7 +913,7 @@
       "allowedVersions": "<6.7,>=6.6.1"
     },
     {
-      "description": "trio: selenium 4.54.0 requires <1.0,>=0.31.0; trio-websocket 0.12.2 requires >=0.11.",
+      "description": "trio: selenium 4.55.0 requires <1.0,>=0.31.0; trio-websocket 0.12.2 requires >=0.11.",
       "matchManagers": [
         "custom.regex"
       ],
@@ -926,7 +926,7 @@
       "allowedVersions": "<1.0,>=0.11,>=0.31.0"
     },
     {
-      "description": "trio-websocket: selenium 4.54.0 requires <1.0,>=0.12.2.",
+      "description": "trio-websocket: selenium 4.55.0 requires <1.0,>=0.12.2.",
       "matchManagers": [
         "custom.regex"
       ],
@@ -939,7 +939,7 @@
       "allowedVersions": "<1.0,>=0.12.2"
     },
     {
-      "description": "typing-extensions: beautifulsoup4 4.15.0 requires >=4.0.0; Flask-Limiter 4.1.1 requires >=4.3; opentelemetry-api 1.45.3 requires >=4.5.0; selenium 4.54.0 requires <5.0,>=4.15.0; SQLAlchemy 2.1.9 requires >=4.6.0.",
+      "description": "typing-extensions: beautifulsoup4 4.15.0 requires >=4.0.0; Flask-Limiter 4.1.1 requires >=4.3; opentelemetry-api 1.45.3 requires >=4.5.0; selenium 4.55.0 requires <5.0,>=4.15.0; SQLAlchemy 2.1.9 requires >=4.6.0.",
       "matchManagers": [
         "custom.regex"
       ],
@@ -978,7 +978,7 @@
       "allowedVersions": "<4.3.0,<5,>=3.0.0,>=3.0.1"
     },
     {
-      "description": "urllib3: upstream asks for >=2.8.0,<3.0; requests 2.34.2 requires <3,>=1.26; selenium 4.54.0 requires <3.0,>=2.6.3.",
+      "description": "urllib3: upstream asks for >=2.8.0,<3.0; requests 2.34.2 requires <3,>=1.26; selenium 4.55.0 requires <3.0,>=2.6.3.",
       "matchManagers": [
         "custom.regex"
       ],
@@ -1017,7 +1017,7 @@
       "allowedVersions": "<0.8.0,>=0.4.4"
     },
     {
-      "description": "websocket-client: selenium 4.54.0 requires <2.0,>=1.8.0.",
+      "description": "websocket-client: selenium 4.55.0 requires <2.0,>=1.8.0.",
       "matchManagers": [
         "custom.regex"
       ],

@@ -338,7 +338,7 @@ roman-numerals==4.1.0
 rpds-py==2026.9.1
 
 # needed by scholarly 1.7.11, which requires it, though upstream's list leaves it out
-selenium==4.54.0
+selenium==4.55.0
 
 # needed by pycountry 22.3.5, which requires it, though upstream's list leaves it out
 setuptools==84.2.1
