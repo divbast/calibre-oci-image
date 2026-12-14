@@ -355,8 +355,9 @@ RUN --network=none PATH="/opt/build/bin:${PATH}" CARGO_HOME=/cargo CARGO_NET_OFF
 # override-dependencies drops it, from python/sources.toml's drop, as uv
 # did; any other answer of pip's fails. setuptools is one of them, since
 # pycountry asks for it, but neither pip nor wheel is.
-RUN --network=none python3 -m venv --without-pip /app/venv \
-    && /opt/build/bin/pip --python /app/venv/bin/python install --no-index --no-deps /wheels/*.whl \
+RUN --network=none export PYTHONDONTWRITEBYTECODE=1 \
+    && python3 -m venv --without-pip /app/venv \
+    && /opt/build/bin/pip --python /app/venv/bin/python install --no-index --no-deps --no-compile /wheels/*.whl \
     && python3 -I /src/pip_check.py /src/pyproject.toml /opt/build/bin/pip --python /app/venv/bin/python check \
     && site=$(/app/venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))') \
     && for tool in pip wheel; do \
@@ -364,9 +365,15 @@ RUN --network=none python3 -m venv --without-pip /app/venv \
     done
 # Bytecode for -OO, compiled now since the root is read-only at run time.
 # A hash-based .pyc that is never checked against its source needs no
-# timestamp, so the same sources give the same files.
+# timestamp, so the same sources give the same files. pip installs with
+# --no-compile and compileall forces (-f): compileall leaves a file it
+# finds current whatever mode it is asked for, so a level-0 timestamp .pyc
+# pip or a build step wrote would stay, unused, and go stale once the
+# export rewrites every mtime. The venv's own Python, which pip and the
+# checks start, writes level-0 files for what its .pth files import, so
+# the step that installs runs with PYTHONDONTWRITEBYTECODE.
 COPY --from=calibreweb /app/calibre-web /app/calibre-web
-RUN --network=none python3 -m compileall -q -j0 -o 2 --invalidation-mode unchecked-hash /app/venv/lib /app/calibre-web
+RUN --network=none python3 -m compileall -q -f -j0 -o 2 --invalidation-mode unchecked-hash /app/venv/lib /app/calibre-web
 
 # Ghostscript, through which ImageMagick reads a PDF, as Calibre-Web does
 # for a PDF's cover: from its release tarball, held to its sha256, with a
