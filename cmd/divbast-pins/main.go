@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-// Command divbast-pins writes the image's Python locks from what the
-// repository pins.
+// Command divbast-pins writes the image's Python project and its lock
+// from what the repository names, and the Containerfile's checksums and
+// IMAGE_PAIR.
 //
 // Usage:
 //
@@ -10,47 +11,55 @@
 //
 // It reads, in DIR, the repository's root by default:
 //   - the Containerfile's dhi.io/python images, which must be one Python;
-//   - python/requirements.in: the app's own requirements, or -r lines
-//     naming its upstream's requirements files, each by an https URL at
-//     one full commit, written with the Containerfile's ARGs as ${NAME}, such as
-//     -r https://raw.githubusercontent.com/<owner>/<app>/${APP_COMMIT}/requirements.txt;
-//   - python/pins.txt, each pin under a comment saying why it is there.
+//   - python/sources.toml: requirements, the URLs of Calibre-Web's own
+//     requirements files, each https at a full commit, written with the
+//     Containerfile's ARGs as ${NAME}; extra, the requirements the image
+//     adds, each with its reason; leave_out, the packages of upstream's
+//     the image does not install, each with its reason; drop, packages
+//     another requires that nothing imports, each with its reason; and
+//     build, the build backends the source releases need.
 //
-// It fetches those requirements files, when requirements.in names any, and
-// each package's release from PyPI, and writes:
-//   - python/requirements.lock: every package the image installs, for
-//     Linux and that Python, at the requirements' own pin or else
-//     pins.txt's, with the sha256 of its pure wheel or, for one with C or
-//     Rust code, of its source release, which the build compiles;
-//   - python/build.lock: the build backends pins.txt names, with the
-//     sha256 of each wheel a build stage may install;
-//   - python/files.txt: every file of both locks, by its sha256 and URL,
-//     which the build fetches and checks before pip reads anything;
-//   - python/renovate-bounds.json: a Renovate preset, which renovate.json
-//     extends, with a rule for each pin of pins.txt that upstream or a
-//     package of either lock bounds from above, as pip check reads the
-//     packages' requirements, so Renovate proposes no version of it the
-//     build would refuse;
+// It downloads each file whose checksum ARG it holds the build to, and
+// fetches each requirements file, and each its -r lines name, each with
+// three attempts, and writes:
 //   - the Containerfile, with each empty checksum ARG of the downloads the
 //     image checks set to the sha256 of the file its URL serves, and
 //     IMAGE_PAIR, the Calibre version and the first seven characters of
 //     Calibre-Web's commit. A checksum already set is never rewritten: one
 //     the file no longer matches is an error;
-//   - ty.toml: its python-version, set to that Python, so ty checks the
-//     app's own code against the Python the image runs.
+//   - pyproject.toml: upstream's requirements, normalised, less
+//     leave_out's, then extra's, as the project's dependencies; build as
+//     the dependency group build; requires-python the Containerfile's
+//     Python; [tool.uv] exclude-newer = "3 days", so no resolve takes a
+//     release younger; and override-dependencies, each of drop's packages
+//     under the marker sys_platform == 'never', so uv never resolves it.
+//     A drop the dependencies name themselves is an error;
+//   - uv.lock, which uv lock resolves from it, keeping every version the
+//     uv.lock already there allows. A set uv cannot resolve fails with
+//     uv's own message, and nothing is written. Each drop must still be
+//     needed: uv resolves the set without the overrides too, and a drop
+//     that resolve does not hold is an error;
+//   - ty.toml, when DIR has one: its python-version, set to that Python.
 //
-// Renovate runs it in each pull request that moves one of those pins, or
-// the DHI Python.
-// With -check it writes nothing, prints a unified diff of each file that
-// differs from what it would write, and exits 1 if any does, so CI holds
-// the locks to the pins.
+// uv comes from PATH, as mise.toml pins it, and needs that Python, which
+// mise.toml pins too; uv lock downloads one where none is found.
+//
+// It writes every file or none: a download, a fetch or uv that fails
+// leaves each as it was.
+//
+// Renovate runs it in each pull request that moves Calibre, Calibre-Web,
+// Ghostscript or the DHI Python. With -check it writes nothing: it prints
+// a unified diff of the Containerfile, pyproject.toml and ty.toml where
+// they differ from what the sources give, and then has uv check, offline,
+// that uv.lock is what pyproject.toml resolves to; it exits 1 if any is
+// stale.
 //
 // Exit codes:
 //
 //	0  the files written, or, with -check, already current
-//	1  a file is stale, with -check; or a pin, the requirements, PyPI or
-//	   the server of an upstream's requirements refused what the files
-//	   need, or a file could not be read or written
+//	1  a file is stale, with -check; or the sources, a download's or a
+//	   requirements file's server or uv refused what the files need, or
+//	   a file could not be read or written
 //	2  the command line is wrong
 package main
 
@@ -64,7 +73,6 @@ import (
 	"io/fs"
 	"os"
 	"os/signal"
-	"slices"
 	"syscall"
 
 	"github.com/divbast/calibre-oci-image/internal/pins"
@@ -74,16 +82,16 @@ const name = "divbast-pins"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := run(ctx, os.Args[1:], pins.DefaultSources(), os.Stdout, os.Stderr)
+	code := run(ctx, os.Args[1:], pins.DefaultUpstream(os.Stderr), os.Stdout, os.Stderr)
 	stop()
 	os.Exit(code)
 }
 
-// run is the command, reading upstream from src.
-func run(ctx context.Context, args []string, src pins.Sources, stdout, stderr io.Writer) int {
+// run is the command, reading upstream through up.
+func run(ctx context.Context, args []string, up *pins.Upstream, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.SetOutput(stderr)
-	check := flags.Bool("check", false, "write nothing; print a diff of each stale file, and exit 1 if any is")
+	check := flags.Bool("check", false, "write nothing; print a diff of each stale file, have uv check uv.lock, and exit 1 if any is stale")
 	dir := flags.String("C", ".", "the repository's root `DIR`")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -102,38 +110,48 @@ func run(ctx context.Context, args []string, src pins.Sources, stdout, stderr io
 		return 1
 	}
 	defer func() { _ = root.Close() }() // every write is checked where it is made
-	files, notes, err := pins.Generate(ctx, src, root)
+	g, err := pins.Generate(ctx, up, root)
 	if err != nil {
 		complain(stderr, "%v", err)
 		return 1
 	}
-	for _, n := range notes {
+	for _, n := range g.Notes {
 		complain(stderr, "note: %s", n)
 	}
-	paths := make([]string, 0, len(files))
-	for p := range files {
-		paths = append(paths, p)
+	files := map[string][]byte{pins.ContainerfilePath: g.Containerfile, pins.PyprojectPath: g.Pyproject}
+	if g.Ty != nil {
+		files[pins.TyPath] = g.Ty
 	}
-	slices.Sort(paths)
-	stale := 0
-	for _, p := range paths {
-		old, err := root.ReadFile(p)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			complain(stderr, "%v", err)
+	old := map[string][]byte{}
+	for _, p := range []string{pins.ContainerfilePath, pins.PyprojectPath, pins.TyPath, pins.LockPath} {
+		data, readErr := root.ReadFile(p)
+		if readErr != nil && !errors.Is(readErr, fs.ErrNotExist) {
+			complain(stderr, "%v", readErr)
 			return 1
 		}
-		if bytes.Equal(old, files[p]) {
+		old[p] = data
+	}
+	if *check {
+		return checkFiles(ctx, up, *dir, files, old, stdout, stderr)
+	}
+	lock, err := pins.Lock(ctx, up, g.Pyproject, old[pins.LockPath])
+	if err != nil {
+		complain(stderr, "%v", err)
+		return 1
+	}
+	if err = pins.CheckDrops(ctx, up, g, lock); err != nil {
+		complain(stderr, "%v", err)
+		return 1
+	}
+	files[pins.LockPath] = lock
+	// Every checksum is filled and uv has resolved the set, so every file
+	// is written, or the first write that fails is named
+	for _, p := range []string{pins.ContainerfilePath, pins.PyprojectPath, pins.LockPath, pins.TyPath} {
+		data, ok := files[p]
+		if !ok || bytes.Equal(old[p], data) {
 			continue
 		}
-		if *check {
-			stale++
-			if _, err = io.WriteString(stdout, pins.Diff(p, old, files[p])); err != nil {
-				complain(stderr, "write the diff: %v", err)
-				return 1
-			}
-			continue
-		}
-		if err = root.WriteFile(p, files[p], 0o644); err != nil {
+		if err = root.WriteFile(p, data, 0o644); err != nil {
 			complain(stderr, "%v", err)
 			return 1
 		}
@@ -142,8 +160,35 @@ func run(ctx context.Context, args []string, src pins.Sources, stdout, stderr io
 			return 1
 		}
 	}
-	if stale > 0 {
-		complain(stderr, "%d file(s) do not match the pins: run go run ./cmd/%s, and commit what it writes", stale, name)
+	return 0
+}
+
+// checkFiles prints a diff of each of files that differs from old, and
+// when none does, has uv check uv.lock in dir; it returns 1 if anything
+// is stale.
+func checkFiles(ctx context.Context, up *pins.Upstream, dir string, files, old map[string][]byte, stdout, stderr io.Writer) int {
+	stale := 0
+	for _, p := range []string{pins.ContainerfilePath, pins.PyprojectPath, pins.TyPath} {
+		data, ok := files[p]
+		if !ok || bytes.Equal(old[p], data) {
+			continue
+		}
+		stale++
+		if _, err := io.WriteString(stdout, pins.Diff(p, old[p], data)); err != nil {
+			complain(stderr, "write the diff: %v", err)
+			return 1
+		}
+	}
+	switch {
+	case stale > 0:
+		complain(stderr, "%d file(s) do not match python/sources.toml, the Containerfile and what its downloads serve: run go run ./cmd/%s, and commit what it writes", stale, name)
+		return 1
+	case old[pins.LockPath] == nil:
+		complain(stderr, "there is no %s: run go run ./cmd/%s, and commit what it writes", pins.LockPath, name)
+		return 1
+	}
+	if err := up.UV.Check(ctx, dir); err != nil {
+		complain(stderr, "%s is not what %s resolves to: run go run ./cmd/%s, and commit what it writes\n%v", pins.LockPath, pins.PyprojectPath, name, err)
 		return 1
 	}
 	return 0

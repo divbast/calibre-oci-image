@@ -50,11 +50,15 @@ repository alone.
 - `deps` builds Calibre-Web's Python packages: every one that its
   `requirements.txt` and `optional-requirements.txt` name, but Google
   Drive's two, as [What the image turns off](#what-the-image-turns-off)
-  says. Each file is fetched first, by the sha256 that `python/files.txt`
-  names, and checked; then, with no network, the pure-Python packages are
-  installed from their wheels, and the ones with C or Rust code are built
-  from source, against the image's own OpenSSL and libraries. `pip check`
-  then holds every package to what it requires. Calibre-Web serves its
+  says, at the versions `uv.lock` holds. Each file is fetched and checked
+  against the sha256s `uv.lock` names; then, with no network, the
+  pure-Python packages are installed from their wheels, and the ones with
+  C or Rust code are built from source, against the image's own OpenSSL
+  and libraries. A source release's own build tool runs once while the
+  network is on, as the file is fetched, to read its metadata, from a
+  build venv that holds only the build tools `uv.lock` names. `pip check`
+  then holds every package to what it requires, but for one that
+  `python/sources.toml` drops. Calibre-Web serves its
   pages through gevent, one of those packages.
 - `runtimelibs` adds the system libraries that Calibre's build,
   Calibre-Web and the tools below need beyond the base's own: 72 packages
@@ -926,10 +930,11 @@ shell to run a command given as one string.
 
 Every pull request and push to main runs divbast/ci's `app-check.yml`:
 lint (the Go code, the Containerfile, the workflows, REUSE, the Python
-helpers, and the Python locks against their pins), a build for amd64 and
-arm64 once every image the build starts from is verified, the acceptance
-suite under Docker and rootless Podman, and the scan. A daily slot
-publishes main when it has moved since the last image.
+helpers, and the Python project against Calibre-Web's requirements), a
+build for amd64 and arm64 once every image the build starts from is
+verified, the acceptance suite under Docker and rootless Podman, and the
+scan. A daily slot publishes main when it has moved since the last
+image.
 
 ### Publishing
 
@@ -985,38 +990,31 @@ check passes:
 - each Ghostscript release, with the checksum of its tarball filled in
   the same way;
 - each new digest of the unrar image from divbast/native-tools;
-- each line of `python/pins.txt`;
+- the Python packages in `uv.lock`, each within the range
+  `pyproject.toml` gives it, and the whole lock again on Mondays and
+  Tuesdays, never to a release under 3 days old;
 - the Docker Hardened Images, with the Python runtime and its `-dev`
   image in one pull request, and the packages of the toolchain and
   runtimelibs stages, all in one pull request.
 
-A pull request that moves Calibre, Calibre-Web, Ghostscript or a
-pin runs `go run ./cmd/divbast-pins` too, which fills in the checksums the
-update emptied, writes the Python locks again from Calibre-Web's
-requirements at the new commit and the pins, and writes `IMAGE_PAIR`, so
-they all move together. A pin outside the range Calibre-Web's
-requirements allow fails that command, so its pull request never merges.
+A pull request that moves Calibre, Calibre-Web, Ghostscript or the DHI
+Python runs `go run ./cmd/divbast-pins` too, which fills in the checksums
+the update emptied, writes `pyproject.toml` again from Calibre-Web's
+requirements at the new commit, has uv lock it into `uv.lock`, and writes
+`IMAGE_PAIR`, so they all move together. A set of requirements that no
+versions meet fails that command, with uv's own message, so its pull
+request never merges.
 
-So that Renovate does not propose such a pin at all, the command also
-writes `python/renovate-bounds.json`, a Renovate preset that
-`renovate.json` extends: for each pin that Calibre-Web's requirements, or
-a package the image installs, bound from above, every version range asked
-of it, as `pip check` reads the packages' requirements. Renovate reads it
-from `main`, so a bound lifts once the pull request that moves its source,
-such as a newer Calibre-Web, merges. A pin that asks another for its own
-version, as python-Levenshtein asks Levenshtein, cannot move alone, so
-the two move together, in one pull request, within the first one's
-bounds. A source build's own requirements are
-in its source release alone, so the one such bound, Cython's for lxml, is
-a rule of its own in `renovate.json`.
-
-`python/pins.txt` holds one `package==version` a line, each under a
-comment saying which kind it is: `# upstream leaves it unpinned: <its
-requirement>`, `# needed by <package> …`, for a package a pinned one
-requires and upstream's list leaves out, or `# builds <packages> …`, for
-the build venv alone. A package upstream lists that the image leaves out
-is under `# leaves out: <why>`, by its name alone: PyDrive2 and
-oauth2client.
+The image's Python packages are a uv project. `python/sources.toml`
+names Calibre-Web's two requirements files, by the commit the
+Containerfile builds; the packages of theirs the image leaves out,
+PyDrive2 and oauth2client, each with its reason; the packages another
+requires that nothing imports, which uv never resolves: nose, which
+goodreads lists and which no longer imports on this Python; and the
+build tools the source releases need, which never ship. `pyproject.toml`
+is generated from it: Calibre-Web's ranges, as they are, and no release
+under 3 days old. Renovate moves a package within those ranges alone, so
+it proposes nothing the build would refuse.
 
 The repository variable `CALIBRE_AUTOMERGE` stops Renovate merging when
 it is anything but `enabled`:
@@ -1035,15 +1033,14 @@ gh variable set CALIBRE_AUTOMERGE --body disabled
   and `go run ./cmd/divbast-pins -check`, which needs the network. It
   needs a running Docker daemon too, logged in to dhi.io, for
   `docker build --check`.
-- `go run ./cmd/divbast-pins` writes `python/requirements.lock`,
-  `python/build.lock`, `python/files.txt` and
-  `python/renovate-bounds.json` from the pins, after a change
-  to `python/pins. It also sets `ty.toml`'s `python-version` to the Containerfile's
-  Python. Renovate runs it in each pull request that moves a pin of
-  `python/pins.txt` or the DHI Python.txt` or to the Containerfile's pins. It fills in a
-  checksum only when it is empty, and writes `IMAGE_PAIR`: after moving
-  `CALIBRE_VERSION`, `CALIBRE_WEB_COMMIT`, Ghostscript's version and tag,
-  by hand, empty its checksums, then run it.
+- `go run ./cmd/divbast-pins` writes `pyproject.toml` from
+  `python/sources.toml` and Calibre-Web's requirements, and has uv lock it
+  into `uv.lock`, keeping each version the lock holds that still fits. It
+  also sets `ty.toml`'s `python-version` to the Containerfile's Python. It
+  fills in a checksum only when it is empty, and writes `IMAGE_PAIR`:
+  after moving `CALIBRE_VERSION`, `CALIBRE_WEB_COMMIT`, Ghostscript's
+  version and tag, by hand, empty its checksums, then run it. uv and its
+  Python come from `mise.toml`.
 
 The recipes that call GitHub, pinact's and zizmor's, read a fine-grained
 personal access token from `GITHUB_TOKEN`: divbast/ci's README says which,

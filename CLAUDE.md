@@ -453,14 +453,34 @@ or read in upstream's source where the line says so:
   gives a RAR archive, where Calibre-Web asks for `application/x-rar`
   alone and refused every genuine CBR. Its `test/` and `.github/` do not
   ship
-- **The Python packages come from the locks alone**, as SABnzbd's: every
-  file by sha256 with curl, then `--network=none`. Source releases build
-  with `--no-build-isolation --check-build-dependencies`, from a build
-  venv that never ships, which also takes setuptools, packaging,
-  pycparser, and cffi and greenlet built first, since other builds import
-  them; cryptography builds against DHI's OpenSSL (`OPENSSL_NO_VENDOR=1`).
-  `pip check` must pass, the venv holds neither pip nor wheel, and
-  `compileall` writes `-OO` bytecode with unchecked hashes
+- **The Python packages come from `uv.lock` alone**, as the template's
+  Python layer's: uv, `COPY --from` its image by digest, exports the app's
+  set and the build group with every sha256, offline, and pip fetches
+  each file against them. The build group comes as wheels alone, into a
+  build venv that never ships; the app's packages as pure wheels or
+  source releases, never a binary wheel (`--platform any --implementation
+  py --abi none`). pip reads a source release's metadata as it fetches it,
+  running its build backend from the build venv, with the network on;
+  `--no-build-isolation` keeps it from fetching any other. Then
+  `--network=none`: cffi and greenlet are built first, from their source
+  releases, into the build venv, since cryptography's and gevent's builds
+  need them; then every source release builds with
+  `--no-build-isolation --check-build-dependencies`; cryptography builds
+  against DHI's OpenSSL (`OPENSSL_NO_VENDOR=1`). `pip check` must pass,
+  but for a missing package `pyproject.toml` overrides (`drop`), the
+  venv holds neither pip nor wheel, and `compileall` writes `-OO`
+  bytecode with unchecked hashes
+- **Every module the venv installs imports, in the image**:
+  `test/acceptance/imports` reads each distribution's `RECORD` in
+  `/app/venv`, imports every top-level module under `-I -OO`, as the app
+  runs, with no network and the contract's confinement, and fails naming
+  each module that does not, with its distribution. There is no exclusion
+  list: a module that cannot import is the user's call. The user's one
+  exception is `_yaml`, PyYAML's C-extension shim: PyYAML builds without
+  libyaml, since DHI's libyaml 0.2.5-2+dhi3 declares
+  `yaml_set_max_nest_level`, which PyYAML 6.0.4's C source also defines.
+  The test requires `_yaml` to fail, so once it imports, the test fails
+  until the exception is taken out
 - **The runtime packages are unpacked, not installed.** Each `.deb` is
   `dpkg-deb -x`'d into the image, with its control file, from
   `dpkg-deb -f`, as `/var/lib/dpkg/status.d/<name>`, byte for byte DHI's
@@ -530,58 +550,54 @@ or read in upstream's source where the line says so:
 
 ## Python dependencies
 
-- **`go run ./cmd/divbast-pins`** writes `python/requirements.lock`,
-  `python/build.lock`, `python/files.txt` and
-  `python/renovate-bounds.json` from what the repository pins:
-  Calibre-Web's `requirements.txt` and `optional-requirements.txt` at
-  `CALIBRE_WEB_COMMIT`, through `python/requirements.in`'s two `-r`
-  lines, read for Linux and the Containerfile's DHI Python; and
-  `python/pins.txt`. It fills in each checksum ARG that is empty
-  (Calibre's two, Calibre-Web's and Ghostscript's), and writes
-  `IMAGE_PAIR`. `just lint` runs it with `-check`, which fails with a diff
-  when a file is stale. It needs the network
+- **The image's Python set is a uv project**: `pyproject.toml` and
+  `uv.lock` at the root. **`go run ./cmd/divbast-pins`** writes
+  `pyproject.toml` from `python/sources.toml` and the Containerfile's DHI
+  Python, and has uv lock it, keeping each locked version that still
+  fits: Calibre-Web's `requirements.txt` and `optional-requirements.txt`
+  at `CALIBRE_WEB_COMMIT`, normalised, less `leave_out`'s packages, then
+  `extra`'s, as the dependencies; `build` as the dependency group build;
+  `requires-python` the DHI Python's minor; `[tool.uv] exclude-newer =
+  "3 days"`; `environments` CPython on Linux alone; and
+  `override-dependencies`, each of `drop`'s packages under the marker
+  `sys_platform == 'never'`, so uv never resolves it. It fills in each
+  checksum ARG that is empty (Calibre's two, Calibre-Web's and
+  Ghostscript's), writes `IMAGE_PAIR`, and sets `ty.toml`'s
+  `python-version`. It writes every file or none: a download, a fetch or
+  uv that fails leaves each as it was. `just lint` runs it with `-check`,
+  which prints a diff of each stale file, and runs `uv lock --check
+  --offline`. It needs the network, and uv and Python from `mise.toml`,
+  whose `core:python` is the DHI Python's release
 - **A set checksum is never rewritten.** Renovate's update empties it,
   and the tool fills it from what the source serves then; a set one that
   the source no longer matches fails every run, naming both checksums
-- **`python/pins.txt`** holds one `package==version` a line, each under a
-  comment saying which kind it is: `# upstream leaves it unpinned: <its
-  requirement>`, `# needed by <package> …`, or `# builds <packages> …`,
-  for the build venv alone. `# leaves out: <why>` stands above a bare
-  name, PyDrive2 and oauth2client, which neither lock nor `files.txt`
-  then names; a `leaves out` for a package upstream's lists do not name
-  fails, so a stale one is caught. A pin outside upstream's range fails,
-  as does a pin for a package upstream pins with `==`. With PyDrive2 left
-  out, pyOpenSSL and six were needed by nothing, and went: 144 packages
-  are installed, 29 of them built from source
-- **`python/renovate-bounds.json` is the Renovate preset that keeps a pin
-  inside what asks for it**, which `renovate.json` extends from `main`.
-  For each pins.txt pin, it joins every specifier asked of it:
-  upstream's, for a runtime pin, and each `Requires-Dist` entry naming it,
-  from the per-version JSON PyPI already serves for the lock. Packages of
-  `requirements.lock` bound runtime pins alone, and those of `build.lock`
-  build pins alone. Markers are read as `pip check` reads them: no
-  `extra`, the image's CPython, and either architecture's
-  `platform_machine`. Any other marker variable is an error, and so is a
-  specifier that is not PEP 440's, which Renovate would refuse for the
-  whole repository. A pin gets a rule only when some specifier could
-  refuse a newer version. A pin that asks another, with `==`, for its own
-  version (python-Levenshtein and Levenshtein) makes a group of the two,
-  and the asked pin takes the asker's bounds in place of that `==`, which
-  would hold it for good; a `==` for any other version stays a bound, and
-  a person moves that pair. PyPI gives
-  no `requires_dist` for some old source releases, and for each such
-  package a bound it sets is missed, so the build's `pip check` still
-  catches that pin. A source build's own requirements are in its sdist
-  alone, so a bound one sets, Cython's `<3.3` for lxml, is a hand-written
-  rule in `renovate.json`. Lift it when that build takes a newer one
-- **A yanked release is refused, unless upstream pins it with `==`**, as
-  in SABnzbd's tool. A pure-Python package installs from its pure wheel,
-  any other from its source release
-- **A new minor of DHI's Python moves the Python the locks target**, in
-  the DHI Python PR, which runs `go run ./cmd/divbast-pins` as a
-  post-upgrade task: the locks, the wheels a build backend is locked to,
-  `cp3NN` or a stable-ABI wheel for that Python or an older one, and
-  `ty.toml`'s `python-version` all follow the Containerfile's Python
+- **`python/sources.toml`** is read strictly, with BurntSushi/toml: an
+  unknown key, a missing list, or an `extra`, `leave_out` or `drop` with
+  no reason fails. `leave_out` names PyDrive2 and oauth2client, Google
+  Drive's; one upstream's lists no longer name fails, so a stale one is
+  caught. `drop` names a package another requires that nothing imports:
+  nose, which goodreads lists and which cannot import since Python 3.12
+  removed `imp`; neither goodreads nor Calibre-Web imports it. A drop
+  the project's own dependencies name fails, and so does one no package
+  requires any more: after locking, the tool has uv resolve the set
+  without the overrides, and each drop must be in that resolve. `build`
+  holds the build backends, by name, with a comment saying what each
+  builds, and any bound a source build needs that its sdist alone
+  states: Cython below 3.3, for lxml 6.1. Lift it once Calibre-Web takes
+  lxml 6.2. Each has a lower bound, the oldest release a source release
+  or another backend asks for, with that source in its comment; one no
+  source asks a version of has the release uv.lock held then
+- **Every entry `python/sources.toml` adds has a version range**:
+  Renovate's pep621 manager skips a dependency with none
+  (`unspecified-version`), which then moves only by lock file
+  maintenance. Upstream's own requirement lines stay as upstream wrote
+  them
+- **A set uv cannot resolve fails with uv's own message**, and nothing is
+  written. A yanked release is uv's to refuse, unless a requirement pins it
+- **A new minor of DHI's Python moves the project**, in the DHI Python
+  PR, which runs `go run ./cmd/divbast-pins` as a post-upgrade task, and
+  in which mise's `core:python` moves too: `requires-python`, `uv.lock`
+  and `ty.toml`'s `python-version` all follow the Containerfile's Python
 
 ## Dependency updates
 
@@ -602,7 +618,13 @@ input and merges it once every check passes, while `CALIBRE_AUTOMERGE` is
   update writes `GHOSTSCRIPT_VERSION`, emptying the checksum;
 - the unrar carrier's digest, by the dockerfile manager, in the
   Containerfile's `COPY --from` lines;
-- each line of `python/pins.txt`, from PyPI;
+- the packages of `uv.lock`, by Renovate's pep621 manager, each within
+  the range `pyproject.toml` gives it (`rangeStrategy: in-range-only`),
+  and the whole lock by lock file maintenance, on the org preset's
+  Monday-and-Tuesday schedule; `exclude-newer` holds both to releases at
+  least 3 days old;
+- uv, in `mise.toml` and the deps stage's image, in the group "uv", and
+  `core:python` in the DHI Python group, both by the app preset;
 - the DHI images, the Python runtime and `-dev` grouped by the app
   preset, and the roots of `apt.toml`'s toolchain and runtimelibs stages,
   grouped as `DHI build packages` by divbast/renovate-config's manager
@@ -615,13 +637,13 @@ input and merges it once every check passes, while `CALIBRE_AUTOMERGE` is
   copy of ci's, under its own BSD-2-Clause licence, which `go-lint`
   checks.
 
-Renovate proposes no pin past `python/renovate-bounds.json`'s bounds,
-nor Cython past `renovate.json`'s own rule. A PR that moves Calibre,
-Calibre-Web, Ghostscript, a pin or the DHI Python runs
-`go run ./cmd/divbast-pins` as a post-upgrade task, which ci's
-`RENOVATE_ALLOWED_COMMANDS` allows, so the locks, the checksums and
-`IMAGE_PAIR` move with it. A new Calibre-Web whose requirements need a pin
-that `pins.txt` does not have fails that task, naming the line to add.
+Renovate proposes no version past `pyproject.toml`'s ranges, which are
+Calibre-Web's own. A PR that moves Calibre, Calibre-Web, Ghostscript or
+the DHI Python runs `go run ./cmd/divbast-pins` as a post-upgrade task,
+with uv installed for it, which ci's `RENOVATE_ALLOWED_COMMANDS` allows,
+so the project, the lock, the checksums and `IMAGE_PAIR` move with it.
+A new Calibre-Web whose requirements no versions meet fails that task,
+with uv's message.
 
 ## Where the shared parts live
 
@@ -646,13 +668,13 @@ that `pins.txt` does not have fails that task, naming the line to add.
 - `just acceptance`, `just test`: the suite, under `ENGINE`, through
   `divbast-testcount`
 - `just lint`: every lint gate, with `python-lint`: ruff and ty over the
-  Python in `firstrun/`, `sbom/` and `imagemagick/`, then
-  `divbast-pins -check`. Needs Docker, logged in to dhi.io, for
+  Python in `firstrun/`, `sbom/`, `imagemagick/` and the import test,
+  then `divbast-pins -check`. Needs Docker, logged in to dhi.io, for
   `docker build --check`, and the network
 - `just archive`, `just scan`: the image as an OCI archive, then
   `divbast-scan` over it and the published `:latest`
-- `go run ./cmd/divbast-pins`: the locks from the pins, the empty
-  checksums, and `IMAGE_PAIR`
+- `go run ./cmd/divbast-pins`: `pyproject.toml` and `uv.lock` from
+  `python/sources.toml`, the empty checksums, and `IMAGE_PAIR`
 - `go -C .ci run ./cmd/divbast-apt-lock -C ..`, with `DHI_USERNAME` and
   `DHI_TOKEN` set and Docker running: `apt.lock.json` from `apt.toml`
 - `just ci`: every gate, locally. Run this before committing
@@ -666,8 +688,13 @@ that `pins.txt` does not have fails that task, naming the line to add.
   and with both passwords given as `_FILE`s, as test passwords that meet
   Calibre-Web's rules
 - **Go is modern and idiomatic, on the standard library alone**, under
-  ci's `go/golangci.yml`. The two first-start helpers are Python, run by
-  Calibre's and Calibre-Web's own interpreters, under ruff and ty
+  ci's `go/golangci.yml`, but for `divbast-pins`' TOML reader,
+  BurntSushi/toml, the one divbast/ci's apt lock uses; the image's own
+  command imports nothing but the standard library. The two first-start
+  helpers are Python, run by Calibre's and Calibre-Web's own
+  interpreters, under ruff and ty, as are the build's: `sbom/sboms.py`,
+  `imagemagick/check_policy.py` and `python/pip_check.py`, which
+  `python/pipcheck_test.go` tests
 - A test that has never failed proves nothing: when adding one, break what
   it guards and watch it fail
 - REUSE-compliant SPDX headers on every file. This repository is

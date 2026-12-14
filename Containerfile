@@ -12,12 +12,12 @@ ARG CALIBRE_SHA256_X86_64=35c1cbda1a2548aceeb89cb0a4be47a36025b5dc102ac046f7eaf9
 ARG CALIBRE_SHA256_ARM64=8de5c5d3af3f28e0227e215a27e8d69c14c50a38cc3065b249996997df392a2f
 # Calibre-Web is built from its master branch, by a full
 # commit, and the checksum of the archive GitHub makes from it
-ARG CALIBRE_WEB_COMMIT=79d35711d73491881ecd2b13ded02c277543dbcb
-ARG CALIBRE_WEB_SHA256=0f4f0bf0e918904c13fee5052decc03cded8ac511b773f7d71245bc05309f609
+ARG CALIBRE_WEB_COMMIT=b14e83562a162ad23a0720b72d5f089f01b0d8d4
+ARG CALIBRE_WEB_SHA256=f0b2f4fb537167c1de49353858f031c1f937b540d382b61968f4848e78a1f88d
 # The tag that names both apps, <Calibre version>-cw.<first 7 of the
 # Calibre-Web commit>, written by go run ./cmd/divbast-pins, which -check
 # holds to them
-ARG IMAGE_PAIR=9.19.0-cw.79d3571
+ARG IMAGE_PAIR=9.19.0-cw.b14e835
 # ImageMagick, built from the commit its annotated tag names
 ARG IMAGEMAGICK_VERSION=7.1.2-36
 ARG IMAGEMAGICK_COMMIT=dcec873ede2912a1b045a50fd54cd138ee5f3fa4
@@ -33,7 +33,7 @@ ARG KEPUBIFY_COMMIT=29f338fe1239f3aa61e9df606fe3c5b9bda30362
 # which DHI ships in it and nothing here runs. The app runs on its Python,
 # from a venv the -dev image's Python of the same release builds: Renovate
 # moves the two in one PR, and divbast-pins fails if they differ. Its
-# version is also the Python the locks are generated for. CI verifies its
+# version is also the Python the uv project is resolved for. CI verifies its
 # signature by Docker before anything is built, as it does every stage's
 # image below.
 ARG RUNTIME_IMAGE=dhi.io/python:3.15.2-debian13@sha256:e8b42dfa624fca10140536ae2244c711c772f8fd03ee2f860bfb482299a05f1d
@@ -282,28 +282,47 @@ RUN install -d /app/calibre-web \
     fi \
     && rm -rf /app/calibre-web/test /app/calibre-web/.github /tmp/calibre-web.tar.gz /tmp/constants.py /tmp/file_helper.py /tmp/diff
 
-# The Python packages, from requirements.lock: the pure ones from their
-# wheels, and those with C or Rust code built from source here, against
-# DHI's OpenSSL and libraries. Every file is first fetched by the URL and
-# checked against the sha256 files.txt names, with curl and sha256sum, so
-# no package's code runs while the network is on: pip download would run
-# each source release's build backend to read its metadata. The Rust
-# crates of each source release that carries a Cargo.lock are fetched with
-# it, by cargo, which checks each against that Cargo.lock. Each fetch gets
-# three retries, 10s, 30s and 90s apart, so one dropped connection does
-# not cost the daily slot.
+# The Python packages, from uv.lock, which divbast-pins has uv resolve
+# from python/sources.toml: uv, by digest, exports the app's packages and
+# the build backends, each with every sha256 the lock holds, and pip
+# fetches each file and checks it against them. The build backends come
+# as wheels alone, for this Python and architecture, and install into a
+# venv of their own, which never ships. The app's packages come as their
+# pure wheels, or else as their source releases, which are built here
+# against DHI's OpenSSL and libraries, never as a binary wheel. pip reads
+# each source release's metadata as it fetches it, which runs that
+# release's build backend, with the network on, from the build venv
+# alone: --no-build-isolation keeps pip from fetching any other. The Rust
+# crates of each source release that carries a Cargo.lock are fetched
+# with it, by cargo, which checks each against that Cargo.lock. Each fetch
+# gets three retries, 10s, 30s and 90s apart, so one dropped connection
+# does not cost the daily slot.
 FROM toolchain AS deps
-COPY python/files.txt python/requirements.lock python/build.lock /src/python/
+COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af /uv /usr/local/bin/uv
+COPY pyproject.toml uv.lock python/pip_check.py /src/
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+RUN --network=none export UV_NO_CACHE=1 UV_PYTHON_DOWNLOADS=never; \
+    uv export --project /src --frozen --no-emit-project --hashes --no-dev -o /src/app.txt; \
+    uv export --project /src --frozen --no-emit-project --hashes --only-group build -o /src/build.txt
 RUN retry() { \
         for delay in 10 30 90; do "$@" && return 0; sleep "${delay}"; done; \
         "$@"; \
     }; \
     install -d /dl; \
-    sed '/^#/d' /src/python/files.txt | while read -r sha url; do \
-        retry curl -fsSL --proto '=https' --tlsv1.2 -o "/dl/${url##*/}" "${url}"; \
-        echo "${sha}  /dl/${url##*/}" | sha256sum -c --quiet -; \
-    done; \
+    retry python3 -m pip download --no-cache-dir --no-deps --require-hashes --only-binary=:all: -d /dl -r /src/build.txt
+RUN --network=none python3 -m venv /opt/build \
+    && /opt/build/bin/pip install --no-index --find-links /dl --no-deps --require-hashes -r /src/build.txt
+# --platform any with --implementation py and --abi none admits a pure
+# wheel alone, so a package with C or Rust code comes as its source
+# release; pip still reads each requirement's marker for this Python and
+# architecture.
+RUN retry() { \
+        for delay in 10 30 90; do "$@" && return 0; sleep "${delay}"; done; \
+        "$@"; \
+    }; \
+    export PATH="/opt/build/bin:${PATH}"; \
+    retry /opt/build/bin/pip download --no-cache-dir --no-deps --require-hashes \
+        --no-build-isolation --platform any --implementation py --abi none -d /dl -r /src/app.txt; \
     export CARGO_HOME=/cargo; \
     for sdist in /dl/*.tar.gz; do \
         listing=$(tar -tzf "${sdist}"); \
@@ -315,33 +334,30 @@ RUN retry() { \
             rm -rf "/tmp/${top:?}"; \
         fi; \
     done
-# The build backends, from build.lock, into a venv of their own, which
-# never ships. A few packages Calibre-Web also runs are needed to build
-# others, so they go into that venv too, from the files requirements.lock
-# names: setuptools and packaging, which most backends import; cffi and
-# the pycparser it needs, which cryptography's build calls; and greenlet,
-# whose headers gevent's build reads. cffi and greenlet are built from
-# source first. Then, with no network at all, every source release into a
-# wheel. --check-build-dependencies holds each build to what its
-# pyproject.toml asks for, from that venv, whose bin/ comes first on PATH,
-# since maturin, cmake and ninja are run as programs. A Rust crate that
-# links OpenSSL takes DHI's, never one it vendors.
-RUN --network=none python3 -m venv /opt/build \
-    && /opt/build/bin/pip install --no-index --find-links /dl --no-deps --require-hashes -r /src/python/build.lock \
-    && /opt/build/bin/pip install --no-index --no-deps /dl/setuptools-*.whl /dl/packaging-*.whl /dl/pycparser-*.whl \
-    && PATH="/opt/build/bin:${PATH}" /opt/build/bin/pip wheel --no-index --no-deps --no-build-isolation \
+# Then, with no network at all, every source release into a wheel. A few
+# packages Calibre-Web also runs are needed to build others, so they go
+# into the build venv first, built from their source releases: cffi,
+# which cryptography's build calls, and greenlet, whose headers gevent's
+# build reads. --check-build-dependencies holds each build to what its
+# pyproject.toml asks for, from the build venv, whose bin/ comes first on
+# PATH, since maturin, cmake and ninja are run as programs. A Rust crate
+# that links OpenSSL takes DHI's, never one it vendors.
+RUN --network=none PATH="/opt/build/bin:${PATH}" /opt/build/bin/pip wheel --no-index --no-deps --no-build-isolation \
         --check-build-dependencies -w /wheels /dl/cffi-*.tar.gz /dl/greenlet-*.tar.gz \
     && /opt/build/bin/pip install --no-index --no-deps /wheels/cffi-*.whl /wheels/greenlet-*.whl
 RUN --network=none PATH="/opt/build/bin:${PATH}" CARGO_HOME=/cargo CARGO_NET_OFFLINE=true OPENSSL_NO_VENDOR=1 \
     /opt/build/bin/pip wheel --no-index --find-links /dl --no-deps --no-build-isolation --check-build-dependencies \
-        --require-hashes -w /wheels -r /src/python/requirements.lock
+        --require-hashes -w /wheels -r /src/app.txt
 # The app's venv, at the path it has in the runtime, with no pip of its
 # own: every wheel installed into it by the build venv's pip, then pip's
-# own check that each package's requirements are met there. setuptools is
-# one of them, since pycountry asks for it, but neither pip nor wheel is.
+# own check that each package's requirements are met there, judged by
+# python/pip_check.py: a missing package passes only if pyproject.toml's
+# override-dependencies drops it, from python/sources.toml's drop, as uv
+# did; any other answer of pip's fails. setuptools is one of them, since
+# pycountry asks for it, but neither pip nor wheel is.
 RUN --network=none python3 -m venv --without-pip /app/venv \
     && /opt/build/bin/pip --python /app/venv/bin/python install --no-index --no-deps /wheels/*.whl \
-    && /opt/build/bin/pip --python /app/venv/bin/python check \
+    && python3 -I /src/pip_check.py /src/pyproject.toml /opt/build/bin/pip --python /app/venv/bin/python check \
     && site=$(/app/venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("purelib"))') \
     && for tool in pip wheel; do \
         if [[ -e "${site}/${tool}" ]]; then echo "ERROR: the venv holds ${tool}" >&2; exit 1; fi; \

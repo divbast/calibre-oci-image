@@ -28,7 +28,12 @@ ignore = [
 # The SBOM writer and ImageMagick's policy check too: the Containerfile's
 # sbom and libcheck stages run each by its path
 "sbom/*.py" = ["INP001"]
+# And the deps stage's pip check, which it runs by its path
+"python/*.py" = ["INP001"]
 "imagemagick/*.py" = ["INP001"]
+# The import test's script, which the test passes to the image's Python
+# with -c, is no package either
+"test/acceptance/imports/imports.py" = ["INP001"]
 
 [lint.flake8-copyright]
 # Every file's notice is its REUSE header

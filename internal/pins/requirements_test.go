@@ -10,247 +10,113 @@ import (
 	"testing"
 )
 
-// upstream is testdata/requirements.txt, an upstream's requirements of
-// each kind, parsed for the image.
-func upstream(t *testing.T) []Requirement {
-	t.Helper()
-	f, err := os.Open("testdata/requirements.txt")
+// TestParseUpstream reads testdata/requirements.txt, an upstream's
+// requirements of every kind the tool meets: each requirement comes back
+// normalised, in the file's order, with its marker kept, whatever
+// platform it names, since uv resolves the markers; comments and blank
+// lines go; a continued line is one; and -r names the file to read next.
+func TestParseUpstream(t *testing.T) {
+	t.Parallel()
+	text, err := os.ReadFile("testdata/requirements.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = f.Close() }()
-	reqs, err := ParseRequirements(f, linux315)
+	reqs, includes, err := ParseRequirements(text)
 	if err != nil {
-		t.Fatalf("ParseRequirements() = %v", err)
+		t.Fatal(err)
 	}
-	return reqs
+	want := []string{
+		"sabctools==10.0.0",
+		"httptools==0.9.0",
+		"ct3==3.4.0.post5",
+		"cryptography>=3.0",
+		"six==1.17.0",
+		"python-dateutil==3.0.0",
+		"pycparser ; python_version >= '3.10'",
+		"pycparser==3.12",
+		"more-itertools",
+		"more-itertools==11.2.1",
+		"notify2==0.3.1 ; sys_platform == 'linux'",
+		"dbus-python==1.4.0 ; sys_platform == 'linux' and python_version < '3.10'",
+		"pygobject==3.50.0 ; platform_system == 'Linux' and python_version < '3.10'",
+		"pywin32==312 ; sys_platform == 'win32'",
+		"winrt-runtime==3.2.1 ; sys_platform == 'win32'",
+		"pyobjc-core==12.1 ; sys_platform == 'darwin'",
+		`requests[security,socks]>=2.31,<3 ; python_version >= "3.8"`,
+	}
+	if !slices.Equal(reqs, want) {
+		t.Errorf("requirements =\n%s\nwant\n%s", strings.Join(reqs, "\n"), strings.Join(want, "\n"))
+	}
+	if !slices.Equal(includes, []string{"optional.txt"}) {
+		t.Errorf("includes = %q, want [optional.txt]", includes)
+	}
 }
 
-// byName finds the requirement for name, by its normalised name.
-func byName(reqs []Requirement, name string) (Requirement, bool) {
-	i := slices.IndexFunc(reqs, func(r Requirement) bool { return Normalize(r.Name) == Normalize(name) })
-	if i < 0 {
-		return Requirement{}, false
-	}
-	return reqs[i], true
-}
-
-func TestParseRequirements(t *testing.T) {
+// TestNormalizeRequirement is each way a requirement is written, and the
+// ones the tool refuses, each with an error naming why.
+func TestNormalizeRequirement(t *testing.T) {
 	t.Parallel()
-	reqs := upstream(t)
-	for name, spec := range map[string]string{
-		"sabctools": "==10.0.0", "httptools": "==0.9.0", "CT3": "==3.4.0.post5",
-		"pycparser": "==3.12", "more-itertools": "==11.2.1", "notify2": "==0.3.1",
-		"cryptography": ">=3.0",
+	for in, want := range map[string]string{
+		"Flask_Login":                         "flask-login",
+		"zope.interface >= 5":                 "zope-interface>=5",
+		"lxml (>=4.9, <6)":                    "lxml>=4.9,<6",
+		"apprise ~= 1.9":                      "apprise~=1.9",
+		"Foo[Bar_Baz,bar-baz]==1.*":           "foo[bar-baz]==1.*",
+		"psycopg2>=2.9.5;   os_name=='posix'": "psycopg2>=2.9.5 ; os_name=='posix'",
 	} {
-		r, ok := byName(reqs, name)
-		if !ok || r.Specifier != spec {
-			t.Errorf("%s: %+v, %t; want it with %q", name, r, ok, spec)
+		if got, err := NormalizeRequirement(in); err != nil || got != want {
+			t.Errorf("NormalizeRequirement(%q) = %q, %v; want %q", in, got, err, want)
 		}
 	}
-	for _, name := range []string{"pywin32", "winrt-runtime", "pyobjc-core", "pygobject", "dbus-python"} {
-		if r, ok := byName(reqs, name); ok {
-			t.Errorf("holds %+v, which is not for Linux and Python 3.15", r)
-		}
-	}
-	// A version-less line beside a pin for the same package yields the pin
-	// alone: pycparser and more-itertools
-	if n := len(reqs); n != 9 {
-		t.Errorf("%d requirements, want 9, one per package", n)
-	}
-}
-
-// A package listed twice at one specifier, as Calibre-Web's optional
-// requirements do, is kept once.
-func TestParseRequirementsDuplicate(t *testing.T) {
-	t.Parallel()
-	reqs, err := ParseRequirements(strings.NewReader("six>=1.0,<2\nrequests\nsix >=1.0, <2\n"), linux315)
-	if err != nil || len(reqs) != 2 || reqs[0].Name != "six" || reqs[1].Name != "requests" {
-		t.Errorf("ParseRequirements() = %+v, %v; want six and requests, once each", reqs, err)
-	}
-}
-
-func TestParseRequirementsRefuses(t *testing.T) {
-	t.Parallel()
-	for _, tt := range []struct{ name, text, want string }{
-		{"include", "-r other.txt\n", "-r other.txt"},
-		{"url", "sabctools @ https://example.com/s.tar.gz\n", "@"},
-		{"two-pins", "six==1.17.0\nsix==1.16.0\n", "six"},
-		{"bad-marker", "six==1.17.0; os_name == 'posix'\n", "os_name"},
-		{"no-name", "==1.0\n", "==1.0"},
+	for in, want := range map[string]string{
+		"pkg @ https://example.com/pkg.whl": "direct reference",
+		"pkg >= ":                           "specifier",
+		"pkg ==1 ;":                         "no marker",
+		"-pkg":                              "no requirement",
+		"pkg[bad name]":                     "extra",
 	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			_, err := ParseRequirements(strings.NewReader(tt.text), linux315)
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Errorf("ParseRequirements(%q) = %v, want an error naming %q", tt.text, err, tt.want)
-			}
-		})
+		if _, err := NormalizeRequirement(in); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("NormalizeRequirement(%q) = %v; want an error naming %q", in, err, want)
+		}
 	}
 }
 
-// pinsText is a pins.txt of each kind.
-const pinsText = `# upstream leaves it unpinned: cryptography>=3.0
-cryptography==50.0.2
-
-# needed by python-dateutil, which upstream's list leaves out
-tzdata==2026.2
-
-# builds cffi from source
-setuptools==82.0.1
-`
-
-func TestMergePins(t *testing.T) {
+// TestCommentsAndContinuations is pip's order: a whole-line comment that
+// ends in a backslash is a comment alone, so the requirement after it
+// stays its own, and a comment that comes inside a continuation ends the
+// line there.
+func TestCommentsAndContinuations(t *testing.T) {
 	t.Parallel()
-	reqs := upstream(t)
-	pins, err := ParsePins(strings.NewReader(pinsText))
-	if err != nil {
-		t.Fatalf("ParsePins() = %v", err)
+	text := strings.Join([]string{
+		`# optional extras \`,
+		`six==1.17.0`,
+		`  # indented \`,
+		`idna>=3`,
+		`requests>=2 \`,
+		`  # the comment ends it \`,
+		`urllib3<3`,
+		"",
+	}, "\n")
+	reqs, _, err := ParseRequirements([]byte(text))
+	if want := []string{"six==1.17.0", "idna>=3", "requests>=2", "urllib3<3"}; err != nil || !slices.Equal(reqs, want) {
+		t.Errorf("ParseRequirements() = %q, %v; want %q", reqs, err, want)
 	}
-	got, err := Merge(reqs, pins)
-	if err != nil {
-		t.Fatalf("Merge() = %v", err)
-	}
-	if n := len(got); n != 10 {
-		t.Errorf("Merge() gave %d packages, want upstream's 9 and tzdata", n)
-	}
-	for name, version := range map[string]string{"cryptography": "50.0.2", "tzdata": "2026.2", "sabctools": "10.0.0"} {
-		i := slices.IndexFunc(got, func(p Pinned) bool { return p.Name == name })
-		if i < 0 || got[i].Version != version {
-			t.Errorf("Merge() has %s at %v, want %s", name, got, version)
-		}
-	}
-	if slices.ContainsFunc(got, func(p Pinned) bool { return p.Name == "setuptools" }) {
-		t.Error("Merge() put a build backend among the image's packages")
-	}
-	// Upstream's == pins, and those alone, are upstream's
-	for name, upstream := range map[string]bool{"sabctools": true, "cryptography": false, "tzdata": false} {
-		if i := slices.IndexFunc(got, func(p Pinned) bool { return p.Name == name }); i < 0 || got[i].Upstream != upstream {
-			t.Errorf("Merge() has %s as %+v, want Upstream %t", name, got, upstream)
-		}
-	}
-	if b := Build(pins); len(b) != 1 || b[0].Name != "setuptools" || b[0].Version != "82.0.1" {
-		t.Errorf("Build() = %+v, want setuptools 82.0.1 alone", b)
-	}
+}
 
-	for _, tt := range []struct{ name, pins, want string }{
-		// Upstream leaves cryptography unpinned, and nothing pins it
-		{"unpinned-missing", "", "cryptography>=3.0, which upstream leaves unpinned, needs a line in pins.txt: " +
-			"cryptography==<version> under # upstream leaves it unpinned: cryptography>=3.0"},
-		// Upstream's own pin wins
-		{"overrides-upstream", pinsText + "\n# upstream leaves it unpinned: six\nsix==1.16.0\n", "six"},
-		{"outside-range", "# upstream leaves it unpinned: cryptography>=3.0\ncryptography==2.9\n", "2.9"},
-		{"needed-but-listed", pinsText + "\n# needed by apprise\nhttptools==2.0.0\n", "httptools"},
-		{"comment-mismatch", "# upstream leaves it unpinned: cryptography>=4.0\ncryptography==50.0.2\n", ">=4.0"},
+// TestParseRequirementsRefused is each line pyproject.toml has no place
+// for: an option other than -r, and a file that ends mid-line. Each error
+// names the line.
+func TestParseRequirementsRefused(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"six==1\n--index-url https://example.com/simple\n": "line 2",
+		"-c constraints.txt\n":                             "only -r",
+		"-e git+https://example.com/x.git\n":               "only -r",
+		"six==1 --hash=sha256:00\n":                        "specifier",
+		"six==1 \\\n":                                      "continued line",
 	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			pins, err := ParsePins(strings.NewReader(tt.pins))
-			if err == nil {
-				_, err = Merge(reqs, pins)
-			}
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Errorf("Merge() = %v, want an error containing %q", err, tt.want)
-			}
-		})
-	}
-}
-
-// leftOutText leaves out two of upstream's packages: one upstream pins,
-// and one it leaves unpinned, which then needs no pin of its own.
-const leftOutText = `# builds cffi from source
-setuptools==82.0.1
-
-# leaves out: there is no desktop to notify
-notify2
-
-# leaves out: nothing in the image signs anything
-cryptography
-`
-
-func TestMergeLeavesOut(t *testing.T) {
-	t.Parallel()
-	reqs := upstream(t)
-	pins, err := ParsePins(strings.NewReader(leftOutText))
-	if err != nil {
-		t.Fatalf("ParsePins() = %v", err)
-	}
-	if i := slices.IndexFunc(pins, func(p Pin) bool { return p.Name == "notify2" }); i < 0 ||
-		pins[i].Kind != KindLeftOut || pins[i].Version != "" || pins[i].Note != "leaves out: there is no desktop to notify" {
-		t.Errorf("ParsePins() = %+v, want notify2 left out, with no version and its reason", pins)
-	}
-	got, err := Merge(reqs, pins)
-	if err != nil {
-		t.Fatalf("Merge() = %v", err)
-	}
-	if n := len(got); n != 7 {
-		t.Errorf("Merge() gave %d packages, want upstream's 9 but the 2 left out", n)
-	}
-	for _, name := range []string{"notify2", "cryptography"} {
-		if slices.ContainsFunc(got, func(p Pinned) bool { return Normalize(p.Name) == name }) {
-			t.Errorf("Merge() = %+v, which installs %s, left out", got, name)
+		if _, _, err := ParseRequirements([]byte(in)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("ParseRequirements(%q) = %v; want an error naming %q", in, err, want)
 		}
-	}
-	if !slices.ContainsFunc(got, func(p Pinned) bool { return p.Name == "sabctools" && p.Version == "10.0.0" }) {
-		t.Errorf("Merge() = %+v, want sabctools still at upstream's 10.0.0", got)
-	}
-
-	// A package upstream's list does not name cannot be left out: pins.txt
-	// would say something that is not so
-	stale := leftOutText + "\n# leaves out: upstream dropped it long ago\nleftpad\n"
-	pins, err = ParsePins(strings.NewReader(stale))
-	if err != nil {
-		t.Fatalf("ParsePins() = %v", err)
-	}
-	want := "pins.txt line 11 leaves out leftpad, which upstream's list does not name: remove it"
-	if _, err := Merge(reqs, pins); err == nil || !strings.Contains(err.Error(), want) {
-		t.Errorf("Merge() leaving out a package upstream does not name = %v, want an error containing %q", err, want)
-	}
-}
-
-func TestParsePinsRefuses(t *testing.T) {
-	t.Parallel()
-	for _, tt := range []struct{ name, text, want string }{
-		{"no-comment", "cryptography==50.0.2\n", "line 1"},
-		{"unknown-kind", "# because\ncryptography==50.0.2\n", "because"},
-		{"range", "# builds cffi from source\nsetuptools>=82\n", "setuptools>=82"},
-		{"twice", "# builds cffi from source\nsetuptools==82.0.1\n# builds PyYAML from source\nsetuptools==82.0.0\n", "twice"},
-		{"dangling", "# builds cffi from source\n", "line 1"},
-		{"left-out-version", "# leaves out: no desktop\nnotify2==0.3.1\n", "must be a package's name alone, with no version"},
-		{"left-out-no-reason", "# leaves out:\nnotify2\n", "gives no reason"},
-		{"name-alone", "# needed by apprise\nhttptools\n", `"httptools" is not one package==version`},
-		{"left-out-twice", "# leaves out: no desktop\nnotify2\n# leaves out: still none\nnotify2\n", "twice"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			_, err := ParsePins(strings.NewReader(tt.text))
-			if err == nil || !strings.Contains(err.Error(), tt.want) {
-				t.Errorf("ParsePins(%q) = %v, want an error naming %q", tt.text, err, tt.want)
-			}
-		})
-	}
-}
-
-func TestVersionOrder(t *testing.T) {
-	t.Parallel()
-	// Each is lower than the next, as PEP 440 orders them
-	order := []string{"1.0.dev1", "1.0a1", "1.0b2", "1.0rc1", "1.0", "1.0.post1", "1.0.1", "1.1", "3.0", "3.12", "50.0.2", "1!0.1"}
-	for i := 0; i+1 < len(order); i++ {
-		c, err := compareVersions(order[i], order[i+1])
-		if err != nil || c >= 0 {
-			t.Errorf("compareVersions(%s, %s) = %d, %v; want below 0", order[i], order[i+1], c, err)
-		}
-	}
-	if c, err := compareVersions("3.0", "3.0.0"); err != nil || c != 0 {
-		t.Errorf("compareVersions(3.0, 3.0.0) = %d, %v; want 0", c, err)
-	}
-	for spec, want := range map[string]bool{">=3.0": true, "<50": false, ">=80.9.0,<=82.0.1": false, "!=50.0.2": false, "==50.0.2": true} {
-		got, err := Satisfies("50.0.2", spec)
-		if err != nil || got != want {
-			t.Errorf("Satisfies(50.0.2, %q) = %t, %v; want %t", spec, got, err, want)
-		}
-	}
-	if _, err := Satisfies("50.0.2", "~=50.0"); err == nil {
-		t.Error("Satisfies with ~=: nil error, want one naming the operator")
 	}
 }
