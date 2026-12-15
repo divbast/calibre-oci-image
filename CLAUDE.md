@@ -407,7 +407,7 @@ or read in upstream's source where the line says so:
   image has the zone data, and `TZ` works), and that flask-limiter keeps
   its counts in memory
 - 485 ELF files on arm64, and 493 on amd64, find every library they need;
-  the 19 named in `libcheck` are left out. 72 DHI packages are added, the
+  the 17 named in `libcheck` are left out. 72 DHI packages are added, the
   same on both arches; `status.d` holds 113 entries, 41 of them the
   base's, plus a `.md5sums` beside each of the 72 unpacked debs, and
   grype lists the entries as `pkg:deb` components
@@ -499,7 +499,7 @@ or read in upstream's source where the line says so:
   final tree, the runtime's loader lists each ELF file's libraries, with
   `LD_TRACE_LOADED_OBJECTS` (and `LD_LIBRARY_PATH=/opt/calibre/lib` for
   the bundle's, as Calibre's launchers set), and any `not found` fails,
-  but for the 19 named. Each of the 19 must be in the bundle, so a stale
+  but for the 17 named. Each of the 17 must be in the bundle, so a stale
   name fails too. No package file may replace a runtime file. Ghostscript
   must run, `magic` and `wand` must load, and `check_policy.py` proves the
   ImageMagick policy: a PDF's first page reads to a JPEG, and SVG, MSL,

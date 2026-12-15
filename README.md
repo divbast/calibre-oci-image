@@ -87,8 +87,8 @@ repository alone.
   static Go binary on the standard library alone.
 - `libcheck` puts the image's files together and checks that each program
   and library in them finds every library it needs. It leaves out, by
-  name, 19 files of Calibre's build that need a library neither that
-  build nor Docker Hardened Images ships. Each of the 19 is for a screen,
+  name, 17 files of Calibre's build that need a library neither that
+  build nor Docker Hardened Images ships. Each of the 17 is for a screen,
   a device or speech, which a server does not have. It then runs
   Ghostscript, loads ImageMagick, and proves ImageMagick's policy, as
   [ImageMagick](#imagemagick) says.

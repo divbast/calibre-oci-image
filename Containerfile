@@ -585,16 +585,16 @@ RUN CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local \
 # bundle's lib/ first on the library path of every program they start, so
 # the check does too, for the bundle's files. A static file needs nothing,
 # and a file built for another arch, as one of selenium's, is never run.
-# Left out, by name, are the 19 files of the bundle that need a library
+# Left out, by name, are the 17 files of the bundle that need a library
 # neither the bundle nor DHI ships, all for a display, a device or speech
 # that a server has none of: Qt's X11 plugin and its library and GL
 # integrations (libxcb-cursor, -icccm, -image, -keysyms, -render-util);
 # the framebuffer and Vulkan display plugins (libinput, libmtdev); the
 # EGLFS plugin and its integrations (Qt's EGLFS libraries); the Wayland
 # wl-shell plugin (Qt's WlShellIntegration); the speech-dispatcher plugin
-# (libspeechd); and the PyQt6 modules, with Qt's PDF image plugin, for the
-# Qt PDF, PDF widgets, Quick Controls, SVG widgets and Test libraries the
-# bundle does not ship. Each of the 19 must be in the bundle, so a Calibre
+# (libspeechd); Qt's PDF image plugin, for the Qt PDF library; and the
+# PyQt6 modules for the Quick Controls, SVG widgets and Test libraries the
+# bundle does not ship. Each of the 17 must be in the bundle, so a Calibre
 # update that renames or drops one fails until the list follows; every
 # other file must find all it needs, so a new file that misses a library
 # fails the build. A package file that would replace one of the runtime's
@@ -642,8 +642,6 @@ RUN while read -r f; do \
         plugins/egldeviceintegrations/libqeglfs-x11-integration.so \
         plugins/wayland-shell-integration/libwl-shell-plugin.so \
         plugins/texttospeech/libqtexttospeech_speechd.so \
-        lib/calibre-extensions/PyQt6.QtPdf.so \
-        lib/calibre-extensions/PyQt6.QtPdfWidgets.so \
         plugins/imageformats/libqpdf.so \
         lib/calibre-extensions/PyQt6.QtQuickControls2.so \
         lib/calibre-extensions/PyQt6.QtSvgWidgets.so \
