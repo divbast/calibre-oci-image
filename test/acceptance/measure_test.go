@@ -20,13 +20,16 @@ import (
 )
 
 // samplerCode is Python that samples the container every sys.argv[2]
-// seconds, until the file sys.argv[1] exists, having made the file
-// sys.argv[1].ready once it has its first sample: how much of /tmp is used;
-// calibre-server's PID; whether 127.0.0.1:18080 takes a connection;
-// whether the shipped probe passes, when sys.argv[3] is "1"; and whether
-// metadata.db, its journal or its write-ahead log changed. It prints, as
-// JSON, /tmp's use at the start and at most, and each sample that differs
-// from the one before, with its time in seconds since the start.
+// seconds, having made the file sys.argv[1].ready once it has its first
+// sample: how much of /tmp is used; calibre-server's PID; whether
+// 127.0.0.1:18080 takes a connection; whether the shipped probe passes,
+// when sys.argv[3] is "1"; and whether metadata.db, its journal or its
+// write-ahead log changed. It stops after the first sample that began
+// once the file sys.argv[1] existed, so its last sample comes after all
+// the test did before it stopped the sampler, however long the sampler
+// was kept from running. It prints, as JSON, /tmp's use at the start and
+// at most, and each sample that differs from the one before, with its
+// time in seconds since the start.
 const samplerCode = `import json, os, socket, subprocess, sys, time
 stop, every, health = sys.argv[1], float(sys.argv[2]), sys.argv[3] == "1"
 def used():
@@ -65,7 +68,8 @@ base = peak = used()
 samples, last, db = [], None, stamp()
 t0 = time.monotonic()
 open(stop + ".ready", "w").close()
-while not os.path.exists(stop):
+while True:
+    stopping = os.path.exists(stop)
     peak = max(peak, used())
     now = stamp()
     s = {"pid": server(), "accepts": accepts(), "db": now != db}
@@ -75,6 +79,8 @@ while not os.path.exists(stop):
     if s != last or s["db"]:
         samples.append(dict(s, at=round(time.monotonic() - t0, 3)))
     last = s
+    if stopping:
+        break
     time.sleep(every)
 os.remove(stop)
 os.remove(stop + ".ready")
