@@ -33,63 +33,38 @@ drop = [
     { name = "nose", reason = "goodreads lists it as an install requirement, but neither goodreads nor Calibre-Web imports it, and it cannot import on Python 3.12 or newer, which removed the imp module it needs" },
 ]
 
-# build: the build backends the source releases need, which never ship:
-# the dependency group build, installed into the build venv alone, from
-# their wheels. setuptools, wheel and packaging are most backends' own;
-# pycparser is what cffi, built first from its source release, needs.
-# Each has a lower bound, the oldest release a source release or another
-# backend asks for, named in its comment, so Renovate's pep621 manager
-# reads it and moves it in uv.lock: one with no version it skips, and
-# leaves to lock file maintenance. One that no source asks a version of
-# has the release uv.lock held when the bound was written.
+# build: what the build group needs beyond what the source releases ask
+# for. The command reads each source release uv.lock takes, a package
+# with no pure wheel, and writes what its pyproject.toml's [build-system]
+# requires into the dependency group build, installed into the build venv
+# alone, from their wheels, which never ship: each backend's asks met
+# together in one range, as Cython, maturin, meson-python,
+# scikit-build-core, setuptools and setuptools-scm are, lxml's Cython
+# below 3.3 among them. So only what no source release names is here,
+# each with its reason: uv resolves the backends' own requirements, such
+# as meson, packaging, pathspec and pyproject-metadata, from their wheels.
+# A lower bound on a backend a source release names with no version is
+# the release uv.lock held when it was written, so Renovate's pep621
+# manager reads it, which skips one with no version.
 build = [
-    # levenshtein, rapidfuzz: their CMakeLists.txt ask for CMake 3.15
+    # levenshtein, rapidfuzz: scikit-build-core runs cmake as a program,
+    # and their CMakeLists.txt ask for CMake 3.15, in no [build-system]
     "cmake>=3.15",
-    # faust-cchardet, gevent, lxml, pyyaml. lxml 6.1.3's pyproject.toml
-    # asks for Cython>=3.2.9,<3.3, the narrowest: lxml 6.1, which
-    # Calibre-Web holds below 6.2, builds only with Cython below 3.3, and
-    # the build holds every source build to what its pyproject.toml asks
-    # for. Lift the <3.3 once Calibre-Web takes lxml 6.2, which needs
-    # Cython 3.3.2 or newer
-    "cython>=3.2.9,<3.3",
-    # cryptography, nh3, rpds-py: cryptography 50.0.2's pyproject.toml asks
-    # for maturin>=1.14.1,<2, and each asks for below 2
-    "maturin>=1.14.1,<2",
-    # faust-cchardet, through meson-python 0.22.1, which asks for
-    # meson>=1.2.3 on Python 3.12 and newer
-    "meson>=1.2.3",
-    # faust-cchardet 3.2.0's pyproject.toml asks for meson-python>=0.15
-    "meson-python>=0.15",
-    # meson-python 0.22.1 asks for pyproject-metadata>=0.9.0
-    "pyproject-metadata>=0.9.0",
-    # faust-cchardet, levenshtein, rapidfuzz: meson-python 0.22.1 asks for
-    # ninja 1.8.2 or newer at build time
+    # faust-cchardet, levenshtein, rapidfuzz: meson-python runs ninja as a
+    # program, and asks for ninja 1.8.2 or newer at build time, not in its
+    # [build-system]
     "ninja>=1.8.2",
-    # vcs-versioning 2.6.0 asks for packaging>=26.2, the newest of the
-    # backends' bounds
-    "packaging>=26.2",
-    # levenshtein, rapidfuzz, through scikit-build-core 1.1.2, which asks
-    # for pathspec>=0.12.0
-    "pathspec>=0.12.0",
-    # levenshtein 0.27.5's and rapidfuzz 3.14.7's pyproject.toml ask for
-    # scikit-build-core>=0.11
-    "scikit-build-core>=0.11",
-    # brotli, whose pyproject.toml names pkgconfig with no version
-    "pkgconfig>=1.6.0",
-    # pillow, whose pyproject.toml names pybind11 with no version
-    "pybind11>=3.1.0",
-    # cffi 2.1.1, which names pycparser with no version
+    # cffi 2.1.1, built first from its source release and installed into
+    # the build venv without its dependencies, names pycparser with no
+    # version
     "pycparser>=3.12",
-    # regex 2026.11.19's pyproject.toml asks for setuptools>77.0.3, the
-    # newest of the source releases' bounds (cffi's and greenlet's
-    # >=77.0.3, markupsafe's and pillow's >=77)
-    "setuptools>77.0.3",
-    # inflate64, pybcj, pyppmd: pyppmd 1.3.3's pyproject.toml asks for
-    # setuptools_scm>=6.4.2
-    "setuptools-scm>=6.4.2",
+    # brotli names pkgconfig with no version
+    "pkgconfig>=1.6.0",
+    # pillow names pybind11 with no version
+    "pybind11>=3.1.0",
     # setuptools-scm 10.3.4 asks for vcs-versioning>=2.5.0.dev0, a
     # pre-release this bound leaves out
     "vcs-versioning>=2.5.0",
-    # pybcj, zope-interface, whose pyproject.toml name wheel with no version
+    # pybcj and zope-interface name wheel with no version
     "wheel>=0.48.0",
 ]

@@ -33,14 +33,31 @@ func (u UV) Check(ctx context.Context, dir string) error {
 	return u.run(ctx, dir, "lock", "--check", "--offline", "--quiet")
 }
 
+// Export runs uv export in dir, from its uv.lock alone, with no network,
+// and returns the requirements it writes, one name==version a line, with
+// the marker uv gives it, and no hashes: what is installed, of the groups
+// args name.
+func (u UV) Export(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	return u.output(ctx, dir, append([]string{
+		"export", "--frozen", "--offline", "--quiet", "--no-emit-project", "--no-hashes", "--no-annotate", "--no-header",
+		"--format", "requirements.txt",
+	}, args...)...)
+}
+
 func (u UV) run(ctx context.Context, dir string, args ...string) error {
+	_, err := u.output(ctx, dir, args...)
+	return err
+}
+
+// output runs uv with args in dir, and returns what it writes to stdout.
+func (u UV) output(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, u.Path, args...) //nolint:gosec // G204: uv, with this package's own arguments
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), u.Env...)
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("uv %s: %w\n%s", strings.Join(args, " "), err, strings.TrimSpace(out.String()))
+		return nil, fmt.Errorf("uv %s: %w\n%s", strings.Join(args, " "), err, strings.TrimSpace(errOut.String()+out.String()))
 	}
-	return nil
+	return out.Bytes(), nil
 }

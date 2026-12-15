@@ -25,7 +25,8 @@ const tryTimeout = 2 * time.Minute
 // Upstream is where Generate reads from, and how.
 type Upstream struct {
 	// Client fetches the requirements files sources.toml names, and the
-	// downloads whose checksums FillHashes fills in.
+	// source releases uv.lock holds, whose build backends BuildBackends
+	// reads.
 	Client *http.Client
 	// Delays are the waits between the three attempts: DefaultDelays when
 	// nil. Each retry is logged to Log.
@@ -43,9 +44,14 @@ func DefaultUpstream(log io.Writer) *Upstream {
 
 // get fetches u, with up's attempts.
 func (up *Upstream) get(ctx context.Context, u string) ([]byte, error) {
+	return up.getUpTo(ctx, u, maxBody)
+}
+
+// getUpTo fetches u, reading at most limit bytes, with up's attempts.
+func (up *Upstream) getUpTo(ctx context.Context, u string, limit int64) ([]byte, error) {
 	var body []byte
 	err := up.attempt(ctx, func() (retry bool, err error) {
-		body, retry, err = getOnce(ctx, up.Client, u)
+		body, retry, err = getOnce(ctx, up.Client, u, limit)
 		return retry, err
 	})
 	return body, err
@@ -77,7 +83,7 @@ func (up *Upstream) attempt(ctx context.Context, once func() (retry bool, err er
 	}
 }
 
-func getOnce(ctx context.Context, client *http.Client, u string) (body []byte, retry bool, err error) {
+func getOnce(ctx context.Context, client *http.Client, u string, limit int64) (body []byte, retry bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, tryTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, http.NoBody)
@@ -93,9 +99,9 @@ func getOnce(ctx context.Context, client *http.Client, u string) (body []byte, r
 		retry = resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests
 		return nil, retry, fmt.Errorf("fetch %s: %s", u, resp.Status)
 	}
-	body, err = io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
-	if err == nil && len(body) > maxBody {
-		return nil, false, fmt.Errorf("fetch %s: more than %d bytes", u, maxBody)
+	body, err = io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err == nil && int64(len(body)) > limit {
+		return nil, false, fmt.Errorf("fetch %s: more than %d bytes", u, limit)
 	}
 	if err != nil {
 		return nil, true, fmt.Errorf("fetch %s: %w", u, err)

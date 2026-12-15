@@ -4,14 +4,21 @@
 package main
 
 import (
+	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	stdlog "log"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -92,6 +99,13 @@ func (r redirect) RoundTrip(req *http.Request) (*http.Response, error) {
 // index would serve it, requiring each of requires.
 func wheel(t *testing.T, dir, name, version string, requires ...string) {
 	t.Helper()
+	taggedWheel(t, dir, name, version, "py3-none-any", requires...)
+}
+
+// taggedWheel writes a wheel of name at version, tagged tag, into dir,
+// requiring each of requires.
+func taggedWheel(t *testing.T, dir, name, version, tag string, requires ...string) {
+	t.Helper()
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
 	// A wheel's file name and its metadata folder spell the name with '_'
@@ -100,7 +114,7 @@ func wheel(t *testing.T, dir, name, version string, requires ...string) {
 	for path, text := range map[string]string{
 		file + "/__init__.py": "",
 		info + "METADATA":     "Metadata-Version: 2.1\nName: " + name + "\nVersion: " + version + "\n" + requiresDist(requires),
-		info + "WHEEL":        "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
+		info + "WHEEL":        "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: " + tag + "\n",
 		info + "RECORD":       "",
 	} {
 		w, err := z.Create(path)
@@ -114,7 +128,48 @@ func wheel(t *testing.T, dir, name, version string, requires ...string) {
 	if err := z.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, file+"-"+version+"-py3-none-any.whl"), buf.Bytes(), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, file+"-"+version+"-"+tag+".whl"), buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// native writes a package with compiled code into dir: its source
+// release, whose pyproject.toml's [build-system] requires each of build,
+// and its compiled wheels for CPython 3.15 on Linux, on each architecture
+// the image builds for. With no pure wheel,
+// the image builds it from its source release.
+func native(t *testing.T, dir, name, version string, build []string) {
+	t.Helper()
+	for _, arch := range []string{"x86_64", "aarch64"} {
+		taggedWheel(t, dir, name, version, "cp315-cp315-manylinux_2_17_"+arch)
+	}
+	file := strings.ReplaceAll(name, "-", "_")
+	top := file + "-" + version + "/"
+	quoted := make([]string, 0, len(build))
+	for _, b := range build {
+		quoted = append(quoted, `"`+b+`"`)
+	}
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	for _, f := range []struct{ path, text string }{
+		{top + "PKG-INFO", "Metadata-Version: 2.1\nName: " + name + "\nVersion: " + version + "\n"},
+		{top + "pyproject.toml", "[build-system]\nrequires = [" + strings.Join(quoted, ", ") + "]\nbuild-backend = \"flit_core.buildapi\"\n"},
+	} {
+		if err := tw.WriteHeader(&tar.Header{Name: f.path, Mode: 0o644, Size: int64(len(f.text)), Typeflag: tar.TypeReg}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write([]byte(f.text)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, file+"-"+version+".tar.gz"), buf.Bytes(), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -128,13 +183,15 @@ func requiresDist(requires []string) string {
 	return b.String()
 }
 
-// server is the test's stand-in for GitHub and the download servers: what
-// it serves can change while a test runs, and a download in failing is
-// answered 503 that many times first.
+// server is the test's stand-in for GitHub, the download servers and a
+// package index: what it serves can change while a test runs, and a path
+// in failing is answered 503 that many times first. The index serves, by
+// PEP 691's JSON, each file in index, with its sha256.
 type server struct {
 	mu       sync.Mutex
 	upstream string
 	failing  map[string]int
+	index    string
 }
 
 func (s *server) set(upstream string) {
@@ -143,18 +200,70 @@ func (s *server) set(upstream string) {
 	s.upstream = upstream
 }
 
+// serveIndex answers a request for the index: /simple/<name>/ lists the
+// files of that project, by PEP 503's names, and /files/<file> serves
+// one, by PEP 691's JSON, with an upload time 3 days ago and more. It
+// reports whether the path was the index's.
+func (s *server) serveIndex(t *testing.T, w http.ResponseWriter, path string) bool {
+	t.Helper()
+	if file, ok := strings.CutPrefix(path, "/files/"); ok {
+		data, err := os.ReadFile(filepath.Join(s.index, filepath.Base(file)))
+		if err != nil {
+			http.NotFound(w, nil)
+			return true
+		}
+		_, _ = w.Write(data) //nolint:gosec // G705: the test's own wheels and source releases, which uv reads as files, never a page
+		return true
+	}
+	project, ok := strings.CutPrefix(path, "/simple/")
+	if !ok {
+		return false
+	}
+	project = strings.TrimSuffix(project, "/")
+	entries, err := os.ReadDir(s.index)
+	if err != nil {
+		t.Error(err)
+		return true
+	}
+	type file struct {
+		Filename   string            `json:"filename"`
+		URL        string            `json:"url"`
+		Hashes     map[string]string `json:"hashes"`
+		UploadTime string            `json:"upload-time"`
+	}
+	files := []file{}
+	for _, e := range entries {
+		name, _, _ := strings.Cut(e.Name(), "-")
+		if pins.Normalize(name) != pins.Normalize(project) {
+			continue
+		}
+		data, readErr := os.ReadFile(filepath.Join(s.index, e.Name()))
+		if readErr != nil {
+			t.Error(readErr)
+			return true
+		}
+		// Long enough ago for the 3-day hold
+		files = append(files, file{e.Name(), "/files/" + e.Name(), map[string]string{"sha256": fmt.Sprintf("%x", sha256.Sum256(data))}, "2020-01-01T00:00:00Z"})
+	}
+	w.Header().Set("Content-Type", "application/vnd.pypi.simple.v1+json")
+	if err = json.NewEncoder(w).Encode(map[string]any{"meta": map[string]string{"api-version": "1.1"}, "name": project, "files": files}); err != nil {
+		t.Error(err)
+	}
+	return true
+}
+
 // fixture is a repository whose Calibre-Web requirements.txt is upstream,
 // until the server changes it, served by a stand-in for GitHub that also
-// serves the downloads, and a uv that resolves offline from a directory of
-// wheels alone, with a cache of its own, which holds demo 1.0 and 2.0,
-// gdrive 1.0, divbast-reader 1.0, which requires divbast-nose 1.0, and
-// setuptools for
-// the build group. python/sources.toml is sources, with BASE for the
+// serves the downloads, and a uv that resolves from the stand-in's
+// package index alone, with a cache of its own. The index holds demo 1.0
+// and 2.0, gdrive 1.0, divbast-reader 1.0, which requires divbast-nose
+// 1.0, and setuptools for the build group; a test adds what else it needs
+// to srv.index. python/sources.toml is sources, with BASE for the
 // server's URL.
 func fixture(t *testing.T, upstream, sources string) (up *pins.Upstream, dir string, srv *server, log *bytes.Buffer) {
 	t.Helper()
-	srv = &server{upstream: upstream, failing: map[string]int{}}
-	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv = &server{upstream: upstream, failing: map[string]int{}, index: t.TempDir()}
+	ts := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		srv.mu.Lock()
 		defer srv.mu.Unlock()
 		switch {
@@ -172,22 +281,25 @@ func fixture(t *testing.T, upstream, sources string) (up *pins.Upstream, dir str
 				}
 			}
 			http.NotFound(w, r)
+		case srv.serveIndex(t, w, r.URL.Path):
 		default:
 			http.NotFound(w, r)
 		}
 	}))
+	// uv drops connections it no longer needs, which is no failure
+	ts.Config.ErrorLog = stdlog.New(io.Discard, "", 0)
+	ts.StartTLS()
 	t.Cleanup(ts.Close)
 	base, err := url.Parse(ts.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
-	wheels := t.TempDir()
-	wheel(t, wheels, "demo", "1.0")
-	wheel(t, wheels, "demo", "2.0")
-	wheel(t, wheels, "gdrive", "1.0")
-	wheel(t, wheels, "divbast-reader", "1.0", "divbast-nose>=1")
-	wheel(t, wheels, "divbast-nose", "1.0")
-	wheel(t, wheels, "setuptools", "80.0")
+	wheel(t, srv.index, "demo", "1.0")
+	wheel(t, srv.index, "demo", "2.0")
+	wheel(t, srv.index, "gdrive", "1.0")
+	wheel(t, srv.index, "divbast-reader", "1.0", "divbast-nose>=1")
+	wheel(t, srv.index, "divbast-nose", "1.0")
+	wheel(t, srv.index, "setuptools", "80.0")
 	dir = t.TempDir()
 	if err = os.Mkdir(filepath.Join(dir, "python"), 0o750); err != nil {
 		t.Fatal(err)
@@ -199,7 +311,10 @@ func fixture(t *testing.T, upstream, sources string) (up *pins.Upstream, dir str
 		Client: &http.Client{Transport: redirect{to: base, next: ts.Client().Transport}},
 		Delays: []time.Duration{time.Millisecond, time.Millisecond},
 		Log:    log,
-		UV:     pins.UV{Path: "uv", Env: []string{"UV_OFFLINE=1", "UV_FIND_LINKS=" + wheels, "UV_CACHE_DIR=" + t.TempDir()}},
+		UV: pins.UV{Path: "uv", Env: []string{
+			"UV_DEFAULT_INDEX=" + ts.URL + "/simple", "UV_INSECURE_HOST=" + base.Host,
+			"UV_CACHE_DIR=" + t.TempDir(),
+		}},
 	}, dir, srv, log
 }
 
@@ -298,8 +413,8 @@ func TestGenerateAndCheck(t *testing.T) {
 
 	// uv.lock edited by hand
 	write(t, dir, "uv.lock", strings.Replace(lock, `name = "setuptools"`, `name = "setuptool"`, 1))
-	if code, _, errs = runIn(t, up, dir, "-check"); code != 1 || !strings.Contains(errs, "uv.lock is not what pyproject.toml resolves to") {
-		t.Errorf("-check of an edited uv.lock = %d, %q; want 1, naming uv.lock", code, errs)
+	if code, _, errs = runIn(t, up, dir, "-check"); code != 1 || !strings.Contains(errs, "uv.lock") || !strings.Contains(errs, "setuptool") {
+		t.Errorf("-check of an edited uv.lock = %d, %q; want 1, naming uv.lock and uv's word on it", code, errs)
 	}
 }
 
@@ -452,6 +567,172 @@ func TestDrop(t *testing.T) {
 			code, out, errs := runIn(t, up, dir)
 			if code != 1 || out != "" || !strings.Contains(errs, tt.want) {
 				t.Errorf("generate = %d, %q, stderr %q; want 1, nothing written, and %q", code, out, errs, tt.want)
+			}
+		})
+	}
+}
+
+// build is the build group pyproject.toml in dir holds, one requirement a
+// line.
+func build(t *testing.T, dir string) string {
+	t.Helper()
+	pyproject := read(t, dir, "pyproject.toml")
+	_, group, ok := strings.Cut(pyproject, "build = [")
+	if !ok {
+		t.Fatalf("pyproject.toml =\n%s\nholds no build group", pyproject)
+	}
+	group, _, _ = strings.Cut(group, "]\n")
+	var out []string
+	for line := range strings.Lines(group) {
+		if line = strings.TrimSpace(line); line != "" && !strings.HasPrefix(line, "#") {
+			out = append(out, strings.Trim(line, `",`))
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+// locked reports whether uv.lock in dir holds name at version.
+func locked(t *testing.T, dir, name, version string) bool {
+	t.Helper()
+	return strings.Contains(read(t, dir, "uv.lock"), "[[package]]\nname = \""+name+"\"\nversion = \""+version+"\"\n")
+}
+
+// backendSources is sources with no build backend of its own, and a
+// floor of its own on flit-core, so the build group is what the source
+// releases ask for, but where python/sources.toml adds to it.
+const backendSources = `requirements = ["BASE/owner/app/${CALIBRE_WEB_COMMIT}/requirements.txt"]
+extra = []
+leave_out = []
+drop = []
+build = ["flit-core>=3.0"]
+`
+
+// TestBuildBoundsFollowSources is a source release that raises its build
+// backend's floor: the build group's bound is what each source release
+// the lock takes asks for, met together with python/sources.toml's own,
+// and moves, with the backend in uv.lock, when the lock moves to the
+// release that raises it, as Renovate's lock update does, which -check
+// finds stale until the command runs again. A [build-system] requirement
+// whose marker the image's Linux CPython does not meet is left out.
+func TestBuildBoundsFollowSources(t *testing.T) {
+	t.Parallel()
+	up, dir, srv, _ := fixture(t, "native<2\nother\n", backendSources)
+	native(t, srv.index, "native", "1.0", []string{"flit_core >=3.2,<3.5", "legacy-only ; python_version < '3.10'", "winbuild ; sys_platform == 'win32'"})
+	native(t, srv.index, "native", "2.0", []string{"flit_core>=3.9"})
+	native(t, srv.index, "other", "1.0", []string{"flit-core>=3.1,<4"})
+	for _, v := range []string{"3.2", "3.4", "3.9"} {
+		wheel(t, srv.index, "flit-core", v)
+	}
+	if code, out, errs := runIn(t, up, dir); code != 0 || !strings.Contains(out, "wrote uv.lock\n") {
+		t.Fatalf("generate = %d, %q; stderr: %s", code, out, errs)
+	}
+	if got := build(t, dir); got != "flit-core>=3.2,<3.5" || !locked(t, dir, "flit-core", "3.4") {
+		t.Errorf("build group = %q, flit-core 3.4 locked: %t; want flit-core>=3.2,<3.5, native 1.0's and other 1.0's met together, and 3.4 locked", got, locked(t, dir, "flit-core", "3.4"))
+	}
+	if code, out, errs := runIn(t, up, dir, "-check"); code != 0 || out != "" {
+		t.Errorf("-check when current = %d, %q (stderr %q); want 0 and nothing", code, out, errs)
+	}
+
+	// Upstream lifts its range, and the lock moves native to 2.0 alone, as
+	// Renovate's update does, so its build asks for a newer flit-core
+	srv.set("native\nother\n")
+	if code, _, errs := runIn(t, up, dir); code != 0 || !locked(t, dir, "native", "1.0") {
+		t.Fatalf("generate = %d, stderr %s; want native 1.0 kept", code, errs)
+	}
+	upgrade := exec.CommandContext(t.Context(), "uv", "lock", "--quiet", "--upgrade-package", "native")
+	upgrade.Dir, upgrade.Env = dir, append(os.Environ(), up.UV.Env...)
+	if out, err := upgrade.CombinedOutput(); err != nil || !locked(t, dir, "native", "2.0") {
+		t.Fatalf("uv lock --upgrade-package native: %v\n%s; want native 2.0", err, out)
+	}
+	if code, out, _ := runIn(t, up, dir, "-check"); code != 1 || !strings.Contains(out, `+    "flit-core>=3.9,<4",`) {
+		t.Errorf("-check after native 2.0 = %d,\n%s\nwant 1 and a diff raising flit-core's floor", code, out)
+	}
+	if code, out, errs := runIn(t, up, dir); code != 0 || !strings.Contains(out, "wrote uv.lock\n") {
+		t.Fatalf("generate after native 2.0 = %d, %q; stderr: %s", code, out, errs)
+	}
+	if got := build(t, dir); got != "flit-core>=3.9,<4" || !locked(t, dir, "flit-core", "3.9") || !locked(t, dir, "native", "2.0") {
+		t.Errorf("build group = %q; want flit-core>=3.9,<4, with flit-core 3.9 and native 2.0 locked", got)
+	}
+	if code, out, errs := runIn(t, up, dir, "-check"); code != 0 || out != "" {
+		t.Errorf("-check when current = %d, %q (stderr %q); want 0 and nothing", code, out, errs)
+	}
+}
+
+// TestBuildBoundsDisjoint is two source releases that ask for build
+// backend ranges no release meets together: the command fails, naming
+// both packages, their asks and the backend, and writes nothing.
+func TestBuildBoundsDisjoint(t *testing.T) {
+	t.Parallel()
+	up, dir, srv, _ := fixture(t, "native\nother\n", backendSources)
+	native(t, srv.index, "native", "1.0", []string{"flit-core<3.5"})
+	native(t, srv.index, "other", "1.0", []string{"flit-core>=3.9"})
+	for _, v := range []string{"3.2", "3.9"} {
+		wheel(t, srv.index, "flit-core", v)
+	}
+	code, out, errs := runIn(t, up, dir)
+	want := "the build backend flit-core: native 1.0 asks for flit-core<3.5, and other 1.0 asks for flit-core>=3.9, and no release meets both"
+	if code != 1 || out != "" || !strings.Contains(errs, want) {
+		t.Errorf("generate = %d, %q, stderr %q; want 1, nothing written, and %q", code, out, errs, want)
+	}
+	for _, f := range []string{"pyproject.toml", "uv.lock"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
+			t.Errorf("%s was written", f)
+		}
+	}
+}
+
+// TestBuildBoundsSettle is a build bound that moves the lock's source
+// releases: native 2.0's build asks for pin-me 2, which requires native
+// below 2, so the lock takes native 1.0, whose build asks for pin-me 1
+// alone. The command locks until the build group stays, and -check then
+// holds what it wrote.
+func TestBuildBoundsSettle(t *testing.T) {
+	t.Parallel()
+	up, dir, srv, _ := fixture(t, "native\n", backendSources)
+	native(t, srv.index, "native", "1.0", []string{"pin-me>=1"})
+	native(t, srv.index, "native", "2.0", []string{"pin-me>=2"})
+	wheel(t, srv.index, "pin-me", "1.0")
+	wheel(t, srv.index, "pin-me", "2.0", "native<2")
+	wheel(t, srv.index, "flit-core", "3.2")
+	if code, out, errs := runIn(t, up, dir); code != 0 || !strings.Contains(out, "wrote uv.lock\n") {
+		t.Fatalf("generate = %d, %q; stderr: %s", code, out, errs)
+	}
+	if got := build(t, dir); got != "flit-core>=3.0 pin-me>=1" || !locked(t, dir, "native", "1.0") || !locked(t, dir, "pin-me", "2.0") {
+		t.Errorf("build group = %q; want flit-core>=3.0 pin-me>=1, with native 1.0 and pin-me 2.0 locked", got)
+	}
+	if code, out, errs := runIn(t, up, dir, "-check"); code != 0 || out != "" {
+		t.Errorf("-check when current = %d, %q (stderr %q); want 0 and nothing", code, out, errs)
+	}
+}
+
+// TestBuildBoundsBuiltFirst is a source release whose build imports
+// another package the image builds from source, as cryptography's does
+// cffi: that package is never in the build group, since the Containerfile
+// builds it into the build venv first, and the release uv.lock holds of
+// it must meet the ask.
+func TestBuildBoundsBuiltFirst(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		ask, want string
+		code      int
+	}{
+		"met":   {"cffi-like>=1", "flit-core>=3.0", 0},
+		"unmet": {"cffi-like>=2", "native 1.0's [build-system] requires cffi-like>=2, and uv.lock holds cffi-like 1.0, which the build makes from its source release first", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			up, dir, srv, _ := fixture(t, "native\ncffi-like\n", backendSources)
+			native(t, srv.index, "native", "1.0", []string{tt.ask})
+			native(t, srv.index, "cffi-like", "1.0", nil)
+			wheel(t, srv.index, "flit-core", "3.2")
+			code, _, errs := runIn(t, up, dir)
+			switch {
+			case code != tt.code:
+				t.Errorf("generate = %d, stderr %q; want %d", code, errs, tt.code)
+			case code == 0 && build(t, dir) != tt.want:
+				t.Errorf("build group = %q; want %q, without cffi-like", build(t, dir), tt.want)
+			case code == 1 && !strings.Contains(errs, tt.want):
+				t.Errorf("stderr = %q; want %q", errs, tt.want)
 			}
 		})
 	}

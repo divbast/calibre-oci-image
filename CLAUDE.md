@@ -556,7 +556,7 @@ or read in upstream's source where the line says so:
   Python, and has uv lock it, keeping each locked version that still
   fits: Calibre-Web's `requirements.txt` and `optional-requirements.txt`
   at `CALIBRE_WEB_COMMIT`, normalised, less `leave_out`'s packages, then
-  `extra`'s, as the dependencies; `build` as the dependency group build;
+  `extra`'s, as the dependencies; the dependency group build, below;
   `requires-python` the DHI Python's minor; `[tool.uv] exclude-newer =
   "3 days"`; `environments` CPython on Linux alone; and
   `override-dependencies`, each of `drop`'s packages under the marker
@@ -580,13 +580,23 @@ or read in upstream's source where the line says so:
   removed `imp`; neither goodreads nor Calibre-Web imports it. A drop
   the project's own dependencies name fails, and so does one no package
   requires any more: after locking, the tool has uv resolve the set
-  without the overrides, and each drop must be in that resolve. `build`
-  holds the build backends, by name, with a comment saying what each
-  builds, and any bound a source build needs that its sdist alone
-  states: Cython below 3.3, for lxml 6.1. Lift it once Calibre-Web takes
-  lxml 6.2. Each has a lower bound, the oldest release a source release
-  or another backend asks for, with that source in its comment; one no
-  source asks a version of has the release uv.lock held then
+  without the overrides, and each drop must be in that resolve
+- **The build group follows the source releases.** For each package
+  `uv.lock` takes with no pure wheel, the tool reads the `pyproject.toml`
+  of its source release, by the URL and sha256 the lock holds, and adds
+  each `[build-system] requires` whose marker the image's Linux CPython
+  meets, on x86_64 and aarch64, to the dependency group `build`: one
+  range per backend, the tightest that meets every ask, so lxml's Cython
+  below 3.3 comes from lxml's own sdist. Asks no release meets together
+  fail, naming both packages. A backend the image builds from source
+  itself (cffi) is left out, and the release `uv.lock` holds must meet
+  the asks. It locks again until the group holds still, four times at
+  most. `-check` reads the committed lock's source releases.
+  `python/sources.toml`'s `build` holds only what no source release
+  names, each with its reason: cmake and ninja, which the backends run as
+  programs; pycparser, for cffi; vcs-versioning above its pre-release;
+  and lower bounds on pkgconfig, pybind11 and wheel, which their packages
+  name with no version, so Renovate's pep621 manager reads them
 - **Every entry `python/sources.toml` adds has a version range**:
   Renovate's pep621 manager skips a dependency with none
   (`unspecified-version`), which then moves only by lock file
@@ -638,10 +648,12 @@ input and merges it once every check passes, while `CALIBRE_AUTOMERGE` is
   checks.
 
 Renovate proposes no version past `pyproject.toml`'s ranges, which are
-Calibre-Web's own. A PR that moves Calibre, Calibre-Web, Ghostscript or
-the DHI Python runs `go run ./cmd/divbast-pins` as a post-upgrade task,
+Calibre-Web's own. A PR that moves Calibre, Calibre-Web, Ghostscript,
+the DHI Python or a package of `uv.lock`, lock file maintenance
+included, runs `go run ./cmd/divbast-pins` as a post-upgrade task,
 with uv installed for it, which ci's `RENOVATE_ALLOWED_COMMANDS` allows,
-so the project, the lock, the checksums and `IMAGE_PAIR` move with it.
+so the project, the lock, the build group, the checksums and
+`IMAGE_PAIR` move with it.
 A new Calibre-Web whose requirements no versions meet fails that task,
 with uv's message.
 
