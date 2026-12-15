@@ -226,3 +226,55 @@ func TestJudge(t *testing.T) {
 		})
 	}
 }
+
+// pycFlags is the script that prints every .pyc under the app's trees that
+// the app would not load as an unchecked hash, one path a line, then a
+// count line: a file whose header flags are not 1, and a file of the wrong
+// optimisation level, which the app never loads. The app runs with -OO.
+const pycFlags = `import pathlib, struct
+bad = []
+n = 0
+for root in ("/app/venv/lib", "/app/calibre-web",):
+    for p in pathlib.Path(root).rglob("*.pyc"):
+        n += 1
+        if not p.name.endswith(".opt-2.pyc"):
+            bad.append(f"{p} is not an opt-2 file, which the app never loads")
+            continue
+        with open(p, "rb") as f:
+            flags = struct.unpack("<I", f.read(8)[4:8])[0]
+        if flags != 1:
+            bad.append(f"{p} flags={flags}")
+print("\n".join(bad))
+print(f"{len(bad)} of {n} .pyc files are not unchecked-hash opt-2 files")
+`
+
+// TestBytecodeUncheckedHash fails on any .pyc the image's Python would
+// check against its source, and on any left at the wrong optimisation
+// level, which only wastes space. A checked file is rewritten in memory
+// whenever the source's mtime moves, as an OCI export with
+// rewrite-timestamp moves every one, so the app would compile at each
+// start what the build compiled already. pip writes timestamp files at
+// level 0 unless told not to, and compileall leaves a file it finds
+// current, whatever mode it is asked for.
+func TestBytecodeUncheckedHash(t *testing.T) {
+	t.Parallel()
+	image := os.Getenv("IMAGE")
+	if image == "" {
+		t.Skip("IMAGE is unset, so there is no image to test: just acceptance sets it, and ENGINE, to the image just build wrote")
+	}
+	e, err := harness.EngineFromEnv()
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.Run(t.Context(), t, &harness.RunSpec{
+		Image: image, Network: "none", Confine: harness.Contract(tmpfsSize),
+		Entrypoint: []string{venvPython}, Args: []string{"-I", "-c", pycFlags},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checks := harness.NewChecks(t)
+	out := string(res.Stdout)
+	checks.True("every .pyc is an unchecked hash of the level the app loads", res.Code == 0 && strings.HasPrefix(out, "\n0 of "), out)
+	checks.True("the app's trees hold .pyc files at all", !strings.HasPrefix(out, "\n0 of 0 "), out)
+}
