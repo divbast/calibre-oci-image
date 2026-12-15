@@ -108,7 +108,8 @@ EOF
 # those depend on, as divbast-apt-lock resolved them against the runtime's
 # packages:
 # libglvnd's libOpenGL, libEGL and libGLX, the X11 client libraries, NSS
-# and NSPR, ALSA's library and libudev, which QtWebEngine links, PCRE2 and
+# and NSPR, ALSA's library, libudev and Mesa's libgbm, which QtWebEngine
+# links, with the Mesa that libgbm, libEGL and libGLX depend on, PCRE2 and
 # libmount, which the bundle's GLib links, fontconfig and a font,
 # libmagic, OpenLDAP's library, libxml2 and libxslt, the image libraries,
 # and libdrm, which the bundle's FFmpeg links; the libraries Qt's Wayland,
@@ -116,17 +117,10 @@ EOF
 # find them too: PulseAudio's client, flite, Wayland's cursor and EGL
 # libraries, and X11's RandR, shape, shared-memory and XFixes; and glibc's
 # libc-bin, for its C.UTF-8 locale, which Qt needs to read and write names
-# that are not ASCII.
-#
-# Mesa, which libEGL and libGLX depend on, is left out, with the LLVM and
-# z3 it brings: Calibre draws its PDFs with no GPU, and works without it.
-# So libegl1's and libglx0's entries in status.d name a dependency,
-# libegl-mesa0 and libglx-mesa0, that the image does not have, and these
-# two alone are allowed, by apt.toml's allow_unmet and by this stage, when
-# apt-get check proves the rest: every other package's dependencies are
-# met by the runtime's packages and these. No maintainer script runs, and
-# none is needed: the libraries are found in the loader's default
-# directories.
+# that are not ASCII. apt-get check proves that every package's
+# dependencies are met by the runtime's packages and these. No maintainer
+# script runs, and none is needed: the libraries are found in the
+# loader's default directories.
 FROM toolchain AS runtimelibs
 ARG TARGETARCH
 COPY --from=runtime /var/lib/dpkg/status.d /runtime/var/lib/dpkg/status.d
@@ -160,17 +154,12 @@ RUN apt-locked download runtimelibs /tmp/debs; \
         sed '1a Status: install ok installed' "${f}"; \
         echo; \
     done >/tmp/status; \
-    apt-get check -o Dir::State::status=/tmp/status >/tmp/check 2>&1 || true; \
-    awk '/ : Depends: / { pkg = $1; sub(/.* : Depends: /, ""); print pkg, $1; next } \
-        /^ +Depends: / { sub(/^ +Depends: /, ""); print pkg, $1 }' /tmp/check | sort -u >/tmp/unmet; \
-    printf '%s\n' 'libegl1 libegl-mesa0' 'libglx0 libglx-mesa0' | sort >/tmp/allowed; \
-    if comm -23 /tmp/unmet /tmp/allowed | grep . \
-        || { [[ ! -s /tmp/unmet ]] && ! apt-get check -o Dir::State::status=/tmp/status >/dev/null 2>&1; }; then \
+    if ! apt-get check -o Dir::State::status=/tmp/status >/tmp/check 2>&1; then \
         cat /tmp/check >&2; \
         echo "ERROR: a runtime package needs one apt.lock.json does not download: add it to the runtimelibs stage of apt.toml and regenerate the lock" >&2; \
         exit 1; \
     fi; \
-    rm -rf /out/usr/share/man /out/usr/share/lintian /out/usr/share/bug /tmp/debs/*.deb /tmp/status /tmp/check /tmp/unmet /tmp/allowed /tmp/ctl /var/lib/apt/lists/*; \
+    rm -rf /out/usr/share/man /out/usr/share/lintian /out/usr/share/bug /tmp/debs/*.deb /tmp/status /tmp/check /tmp/ctl /var/lib/apt/lists/*; \
     echo "$(find /out/var/lib/dpkg/status.d -type f ! -name '*.md5sums' | wc -l) packages unpacked"
 
 # Calibre's own build for Linux, the bundle for this arch, held to its
@@ -765,7 +754,7 @@ LABEL org.opencontainers.image.source="https://github.com/divbast/calibre-oci-im
     org.opencontainers.image.url="https://github.com/divbast/calibre-oci-image" \
     org.opencontainers.image.title="Calibre and Calibre-Web" \
     org.opencontainers.image.version="${CALIBRE_VERSION}" \
-    org.opencontainers.image.licenses="GPL-3.0-only AND 0BSD AND AFL-2.1 AND AGPL-3.0-or-later AND any-OSI AND Apache-2.0 AND Beerware AND Bitstream-Vera AND blessing AND BSD-1-Clause AND BSD-2-Clause AND BSD-3-Clause AND BSD-3-Clause-Attribution AND BSD-4-Clause AND BSD-4-Clause-UC AND BSL-1.0 AND bzip2-1.0.6 AND CC0-1.0 AND CNRI-Python AND FSFAP AND FSFUL AND FSFULLR AND FTL AND GFDL-1.1-or-later AND GPL-1.0-or-later AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND HPND AND HPND-sell-variant AND IJG AND ImageMagick AND Inner-Net-2.0 AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND LGPL-3.0-or-later AND Libpng AND libpng-2.0 AND libtiff AND LicenseRef-BSD-2-Clause-alike AND LicenseRef-BSD-2-Clause-regents AND LicenseRef-BSD-2.2-clause AND LicenseRef-BSD-3-clause-Carnegie AND LicenseRef-BSD-3-clause-JANET AND LicenseRef-BSD-3-clause-PADL AND LicenseRef-BSD-3-clause-variant AND LicenseRef-BSD-BY-LC-NE AND LicenseRef-BSD-like-Spencer AND LicenseRef-BSD-like-with-advertising-clause AND LicenseRef-BSLA AND LicenseRef-Carnegie AND LicenseRef-CORE-MATH AND LicenseRef-DEC AND LicenseRef-Expat-ISC AND LicenseRef-Expat-UNM AND LicenseRef-F5 AND LicenseRef-flite AND LicenseRef-flite-manual AND LicenseRef-g10-permissive AND LicenseRef-GPL-2.0-or-later-with-link-exception AND LicenseRef-IBM AND LicenseRef-IBM-as-is AND LicenseRef-JCG AND LicenseRef-LGPL-2.1-or-later-with-link-exception AND LicenseRef-libpulse-other AND LicenseRef-LIBTIFF-GLARSON AND LicenseRef-LIBTIFF-PIXAR AND LicenseRef-MIT-Export AND LicenseRef-MIT-like-Lord AND LicenseRef-MIT-Old-Style-with-legal-disclaimer-2 AND LicenseRef-MIT-OpenVision AND LicenseRef-MIT-SMC AND LicenseRef-MIT-XC AND LicenseRef-NeoSoft-permissive AND LicenseRef-OCB-1 AND LicenseRef-OpenGroup-MIT AND LicenseRef-PCRE AND LicenseRef-Public-Domain AND LicenseRef-RFC-special AND LicenseRef-rfc3533-license AND LicenseRef-rfc5334-license AND LicenseRef-sun AND LicenseRef-Tcl-BSDish AND LicenseRef-UMich AND LicenseRef-Univ-Coimbra AND LicenseRef-UnRAR AND MIT AND MIT-0 AND MIT-CMU AND MIT-Modern-Variant AND MPL-2.0 AND NTP AND OFL-1.1 AND OLDAP-2.8 AND PSF-2.0 AND python-ldap AND RSA-MD AND SunPro AND TU-Berlin-2.0 AND Unicode-3.0 AND Unicode-DFS-2016 AND Unlicense AND X11 AND X11-distribute-modifications-variant AND Zlib AND ZPL-2.1 AND (0BSD OR CC0-1.0) AND (AFL-2.1 OR GPL-2.0-or-later) AND (Apache-2.0 OR BSD-2-Clause) AND (Apache-2.0 OR BSD-3-Clause OR libpng-2.0) AND (Apache-2.0 OR BSD-3-Clause) AND (Apache-2.0 OR MIT) AND (BSD-2-Clause OR GPL-2.0-only) AND (BSD-2-Clause OR GPL-2.0-or-later) AND (BSD-3-Clause OR GPL-2.0-only) AND (BSD-3-Clause OR GPL-2.0-or-later) AND (BSD-3-Clause OR LGPL-2.1-or-later) AND (BSD-3-Clause OR ZPL-2.1) AND (BSD-3-Clause WITH PCRE2-exception) AND (GPL-2.0-only OR GPL-3.0-only) AND (GPL-2.0-only WITH Linux-syscall-note) AND (GPL-2.0-or-later OR LGPL-2.1-or-later OR MPL-1.1) AND (GPL-2.0-or-later OR LGPL-2.1-or-later OR MPL-2.0) AND (GPL-2.0-or-later OR LGPL-2.1-or-later) AND (GPL-2.0-or-later OR LicenseRef-BSD-like-with-advertising-clause) AND (GPL-2.0-or-later WITH Autoconf-exception-2.0) AND (GPL-2.0-or-later WITH Libtool-exception) AND (GPL-3.0-or-later WITH Autoconf-exception-3.0) AND (GPL-3.0-or-later WITH Libtool-exception)" \
+    org.opencontainers.image.licenses="GPL-3.0-only AND 0BSD AND AFL-2.1 AND AGPL-3.0-or-later AND any-OSI AND Apache-2.0 AND Beerware AND Bitstream-Vera AND blessing AND BSD-1-Clause AND BSD-2-Clause AND BSD-3-Clause AND BSD-3-Clause-Attribution AND BSD-4-Clause AND BSD-4-Clause-UC AND BSL-1.0 AND bzip2-1.0.6 AND CC0-1.0 AND CNRI-Python AND FSFAP AND FSFUL AND FSFULLR AND FTL AND GFDL-1.1-or-later AND GFDL-1.3-no-invariants-or-later AND GPL-1.0-or-later AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND HPND AND HPND-sell-variant AND IJG AND ImageMagick AND Inner-Net-2.0 AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND LGPL-3.0-or-later AND Libpng AND libpng-2.0 AND libtiff AND LicenseRef-BSD-2-Clause-alike AND LicenseRef-BSD-2-Clause-regents AND LicenseRef-BSD-2-clause-verbatim AND LicenseRef-BSD-2.2-clause AND LicenseRef-BSD-3-clause-author AND LicenseRef-BSD-3-clause-Carnegie AND LicenseRef-BSD-3-clause-JANET AND LicenseRef-BSD-3-clause-PADL AND LicenseRef-BSD-3-clause-variant AND LicenseRef-BSD-5-clause-Peter-Wemm AND LicenseRef-BSD-BY-LC-NE AND LicenseRef-BSD-like-Spencer AND LicenseRef-BSD-like-with-advertising-clause AND LicenseRef-BSLA AND LicenseRef-Carnegie AND LicenseRef-CORE-MATH AND LicenseRef-DEC AND LicenseRef-Expat-ISC AND LicenseRef-Expat-UNM AND LicenseRef-F5 AND LicenseRef-flite AND LicenseRef-flite-manual AND LicenseRef-g10-permissive AND LicenseRef-GPL-2.0-or-later-with-link-exception AND LicenseRef-IBM AND LicenseRef-IBM-as-is AND LicenseRef-JCG AND LicenseRef-Khronos AND LicenseRef-LGPL-2.1-or-later-with-link-exception AND LicenseRef-libpulse-other AND LicenseRef-LIBTIFF-GLARSON AND LicenseRef-LIBTIFF-PIXAR AND LicenseRef-MIT-Export AND LicenseRef-MIT-like-Lord AND LicenseRef-MIT-Old-Style-with-legal-disclaimer-2 AND LicenseRef-MIT-OpenVision AND LicenseRef-MIT-SMC AND LicenseRef-MIT-XC AND LicenseRef-MLAA AND LicenseRef-NeoSoft-permissive AND LicenseRef-OCB-1 AND LicenseRef-OpenGroup-MIT AND LicenseRef-PCRE AND LicenseRef-Public-Domain AND LicenseRef-Python AND LicenseRef-RFC-special AND LicenseRef-rfc3533-license AND LicenseRef-rfc5334-license AND LicenseRef-solar-public-domain AND LicenseRef-sun AND LicenseRef-Tcl-BSDish AND LicenseRef-UMich AND LicenseRef-Univ-Coimbra AND LicenseRef-UnRAR AND Linux-man-pages-copyleft AND MIT AND MIT-0 AND MIT-CMU AND MIT-Modern-Variant AND MPL-2.0 AND NTP AND OFL-1.1 AND OLDAP-2.8 AND PSF-2.0 AND python-ldap AND RSA-MD AND SGI-B-2.0 AND SunPro AND TU-Berlin-2.0 AND Unicode-3.0 AND Unicode-DFS-2016 AND Unlicense AND X11 AND X11-distribute-modifications-variant AND Zlib AND ZPL-2.1 AND (0BSD OR CC0-1.0) AND (AFL-2.1 OR GPL-2.0-or-later) AND (Apache-2.0 OR BSD-2-Clause) AND (Apache-2.0 OR BSD-3-Clause OR libpng-2.0) AND (Apache-2.0 OR BSD-3-Clause) AND (Apache-2.0 OR MIT) AND (Apache-2.0 WITH LLVM-exception) AND (BSD-2-Clause OR GPL-2.0-only) AND (BSD-2-Clause OR GPL-2.0-or-later) AND (BSD-3-Clause OR GPL-2.0-only) AND (BSD-3-Clause OR GPL-2.0-or-later) AND (BSD-3-Clause OR LGPL-2.1-or-later) AND (BSD-3-Clause OR ZPL-2.1) AND (BSD-3-Clause WITH PCRE2-exception) AND (GPL-2.0-only OR GPL-3.0-only) AND (GPL-2.0-only OR MIT) AND (GPL-2.0-only WITH Linux-syscall-note) AND (GPL-2.0-or-later OR LGPL-2.1-or-later OR MPL-1.1) AND (GPL-2.0-or-later OR LGPL-2.1-or-later OR MPL-2.0) AND (GPL-2.0-or-later OR LGPL-2.1-or-later) AND (GPL-2.0-or-later OR LGPL-3.0-or-later) AND (GPL-2.0-or-later OR LicenseRef-BSD-like-with-advertising-clause) AND (GPL-2.0-or-later WITH Autoconf-exception-2.0) AND (GPL-2.0-or-later WITH Libtool-exception) AND (GPL-3.0-or-later WITH Autoconf-exception-3.0) AND (GPL-3.0-or-later WITH Bison-exception-2.2) AND (GPL-3.0-or-later WITH Libtool-exception)" \
     io.github.divbast.scan.sboms="/usr/local/share/divbast/calibre-bundle.cdx.json,/usr/local/share/divbast/tools.cdx.json" \
     io.github.divbast.scan.sboms.advisory="/usr/local/share/divbast/calibre-bundle.cdx.json"
 

@@ -61,8 +61,11 @@ repository alone.
   `python/sources.toml` drops. Calibre-Web serves its
   pages through gevent, one of those packages.
 - `runtimelibs` adds the system libraries that Calibre's build,
-  Calibre-Web and the tools below need beyond the base's own: 72 packages
-  from Docker Hardened Images' repository, each pinned. The runtime has no
+  Calibre-Web and the tools below need beyond the base's own: 103
+  packages on arm64 and 105 on amd64 from Docker Hardened Images'
+  repository, each pinned. Among them is Mesa, with LLVM and z3, which
+  Qt WebEngine's libgbm and libglvnd's libEGL and libGLX depend on,
+  though PDFs are drawn with no graphics card. The runtime has no
   dpkg, so each package's entry goes to `/var/lib/dpkg/status.d`, where
   the base lists its own packages and the scan reads them, with the
   package's list of files, its `md5sums`, beside it, so the scan knows
@@ -806,11 +809,6 @@ it, on loopback.
   does not offer Google Drive. Every other optional part of Calibre-Web is
   installed: Gmail, Goodreads, LDAP, OAuth sign-in, the metadata
   providers, comics and Kobo sync.
-- **Mesa and LLVM.** Calibre's PDF output draws its pages in software, with
-  no graphics card, so the image ships no graphics drivers, nor the LLVM
-  and z3 they bring. The package entries of libEGL and libGLX, `libegl1`
-  and `libglx0`, therefore each name a dependency that is not installed,
-  `libegl-mesa0` and `libglx-mesa0`.
 
 ### PDF output
 

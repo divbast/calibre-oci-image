@@ -291,8 +291,8 @@ or read in upstream's source where the line says so:
   on (50 of 50, idle and with the CPUs busy); the first look still waits
   that second, so that a SIGTERM that is slow to act is never taken for a
   lost one
-- The image: 2.34 GB on disk and 585 MB compressed on arm64, 2.37 GB and
-  596 MB on amd64. Calibre's bundle is about 870 MiB of it
+- The image: 2.55 GB on disk on arm64, about 200 MB of it Mesa, LLVM and
+  z3. Calibre's bundle is about 870 MiB of it
 - `/tmp`, at 2 GiB: a 300 MiB add through 8080 grows
   it by under 16 MiB, its copies going to `/config/calibre/tmp`; a 300 MiB
   upload through 8083 holds 600 MiB of it, two copies, while Calibre-Web
@@ -344,9 +344,7 @@ or read in upstream's source where the line says so:
   EPUBs to KEPUB, and `/gdrive/watch/callback`. Calibre-Web's own Restart
   keeps its PID (`os.execv`); its Shutdown ends it, and the supervisor
   starts it again
-- EPUB to PDF in the Content Server: 2.1 s on arm64 and 3.1 s on amd64,
-  with no Mesa. Leaving Mesa, LLVM and z3 out saved 254 MB on disk and
-  changed no result
+- EPUB to PDF in the Content Server: 2.1 s on arm64 and 3.1 s on amd64
 - Chromium needs the image's `QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu
   --disable-namespace-sandbox --disable-dev-shm-usage"`. Under rootless
   Podman, without the second, its namespace sandbox starts and then
@@ -406,11 +404,14 @@ or read in upstream's source where the line says so:
   start. Calibre-Web warns that it finds no time zone, and uses UTC (the
   image has the zone data, and `TZ` works), and that flask-limiter keeps
   its counts in memory
-- 485 ELF files on arm64, and 493 on amd64, find every library they need;
-  the 17 named in `libcheck` are left out. 72 DHI packages are added, the
-  same on both arches; `status.d` holds 113 entries, 41 of them the
-  base's, plus a `.md5sums` beside each of the 72 unpacked debs, and
-  grype lists the entries as `pkg:deb` components
+- 497 ELF files on arm64 find every library they need; the 17 named in
+  `libcheck` are left out. 103 DHI packages are added on arm64, and 105
+  on amd64, where Mesa also brings libdrm-intel1 and libpciaccess0;
+  `status.d` holds 144 entries on arm64, 41 of them the base's, plus a
+  `.md5sums` beside each of the 103 unpacked debs, and grype lists the
+  entries as `pkg:deb` components. libXtst brings x11-common, and with
+  it lsb-base and sysvinit-utils, whose `pidof`, `killall5` and
+  `fstab-decode` are no shell
 
 ### The rules the build keeps
 
@@ -427,9 +428,11 @@ or read in upstream's source where the line says so:
   libssl-dev, whose older build the `-dev` image has; libcurl4t64 with
   curl): apt keeps an installed build, and never goes back to an older
   one, to meet an exact dependency, and refuses the root instead. The
-  runtimelibs stage is resolved against the runtime's packages, and its
-  `allow_unmet` names the two Mesa dependencies the stage's own
-  `apt-get check` allows. `just lint` runs `divbast-apt-lock -check`
+  runtimelibs stage is resolved against the runtime's packages, and the
+  stage's own `apt-get check` allows no dependency unmet. Qt WebEngine
+  links Mesa's libgbm, and libgbm, libEGL and libGLX depend on Mesa's
+  drivers, so Mesa, LLVM and z3 ship, though Chromium draws with no GPU.
+  `just lint` runs `divbast-apt-lock -check`
 - **Calibre's bundle must be signed by `keys/calibre-release.asc`**, the
   release key, fingerprint `3CE1780F78DD88DF45194FD706BC317B515ACE7C`,
   which must be the one primary key in the file. The bundle is held to
@@ -492,9 +495,7 @@ or read in upstream's source where the line says so:
   `pkg:deb/Debian/systemd`, that grype does not drop. Whatever counts or
   reads the entries skips `*.md5sums`. A package the runtime already
   ships fails the build, and so does any unmet dependency that
-  `apt-get check` finds, but
-  `libegl1 → libegl-mesa0` and `libglx0 → libglx-mesa0`. No maintainer
-  script runs
+  `apt-get check` finds. No maintainer script runs
 - **`libcheck` proves the tree before it ships.** In a chroot of the
   final tree, the runtime's loader lists each ELF file's libraries, with
   `LD_TRACE_LOADED_OBJECTS` (and `LD_LIBRARY_PATH=/opt/calibre/lib` for
