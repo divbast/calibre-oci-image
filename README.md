@@ -973,8 +973,8 @@ those:
 
 ## Dependency updates
 
-Renovate opens a pull request for each new input, and merges it once every
-check passes:
+Renovate opens a pull request for each new input, and adds it to the merge
+queue once every check passes:
 
 - each Calibre release. The update empties the two checksums of Calibre's
   build, and the pull request fills them in from the files
