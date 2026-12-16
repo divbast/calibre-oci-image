@@ -17,15 +17,14 @@ on:
   # A tick on the Dependency Dashboard takes effect now, not tomorrow.
   issues:
     types: [edited]
-  # Every merge. A merge leaves every other open PR tested against an older
-  # main, or conflicting with the new one, and GitHub re-runs nothing when a
-  # base moves. The preset's rebaseWhen has Renovate rebase each of them on
-  # its next run, so CI tests them again; this makes that run the next few
-  # minutes rather than the next morning.
+  # Every merge. A merge can leave open pull requests conflicting with the
+  # new main, and GitHub re-runs nothing when a base moves. This run rebases
+  # those and adds the pull requests that are newly green to the merge queue,
+  # within minutes rather than the next morning.
   push:
     branches: [main]
-  # CI finishing on one of Renovate's branches, so a green pull request
-  # merges now and the next follows, instead of each waiting for a morning.
+  # CI finishing on one of Renovate's branches, which adds that pull request
+  # to the merge queue within minutes, instead of at the next morning's run.
   # The job checks out nothing and runs nothing from the run that triggered
   # it: Renovate reads only the default branch, so a fork's branch named
   # renovate/* gains nothing by matching.
@@ -40,7 +39,7 @@ permissions: {}
 jobs:
   renovate:
     name: renovate
-    uses: divbast/ci/.github/workflows/renovate.yml@230d2067f3fd6c1e083bf8305e53f5e585719e08 # v7.5.0
+    uses: divbast/ci/.github/workflows/renovate.yml@0a4dce22208d0b79c1737adb6cbc4b080977746c # v7.10.0
     with:
       automerge: ${{ vars.CALIBRE_AUTOMERGE == 'enabled' }}
       # The DHI login, without which dhi.io answers nothing: Renovate looks
