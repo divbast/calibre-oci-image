@@ -39,9 +39,11 @@ const sandboxed = "Activated seccomp-bpf sandbox for process type: renderer"
 
 // jobLogCode is Python that lists the log files already under the
 // folders sys.argv[3:], writes the file sys.argv[1] + ".ready", and then,
-// every 50 ms until the file sys.argv[1] exists, reads each log file there
-// that was not on that list, and prints the name of the first that holds
-// sys.argv[2]. The folders are /tmp and calibre-server's own temporary
+// every 50 ms, reads each log file there that was not on that list, and
+// prints the name of the first that holds sys.argv[2]. It stops after the
+// first pass that began once the file sys.argv[1] existed: do's log is
+// written before that file, so that last pass reads it, however long the
+// reader was kept from running before it. The folders are /tmp and calibre-server's own temporary
 // folder, where its worker writes the stdout and stderr of a conversion
 // while it runs. calibre-server deletes a job's log when the job works,
 // and logs it only when it fails.
@@ -55,7 +57,8 @@ def logs():
                     yield os.path.join(root, f)
 before = set(logs())
 open(stop + ".ready", "w").close()
-while not os.path.exists(stop):
+while True:
+    stopping = os.path.exists(stop)
     for path in logs():
         if path in before:
             continue
@@ -66,6 +69,8 @@ while not os.path.exists(stop):
                     sys.exit(0)
         except OSError:
             pass
+    if stopping:
+        break
     time.sleep(0.05)
 `
 

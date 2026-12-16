@@ -223,6 +223,15 @@ func get(ctx context.Context, url, auth string) (int, http.Header, error) {
 
 // noRedirects reports a redirect as its status instead of following it,
 // so each check judges the answer of the URL it was given.
+//
+// It has a transport of its own, which keeps no connection open between
+// requests. Go puts the connection of an answer with no body, such as
+// calibre-server's 401, back in its pool of idle connections before it
+// hands that answer over; whoever closes that pool's idle connections
+// then fails a request that was answered. http.DefaultTransport's pool
+// is the whole process's, and httptest.Server.Close closes it. The probe
+// sends three requests, once, to loopback: it has no use for a pool.
 var noRedirects = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	Transport:     &http.Transport{DisableKeepAlives: true},
 }
