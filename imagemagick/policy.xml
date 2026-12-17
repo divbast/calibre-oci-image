@@ -9,9 +9,9 @@
   else was needed in the image's tests: not MIFF, INFO, XC or PNM, nor any
   format for the blank canvas of a series thumbnail.
 
-  The resource limits, and the delegate, path and system lines after the
-  formats, are upstream's own, unchanged, from config/policy-secure.xml in
-  ImageMagick 7.1.2-36, the version the image builds.
+  The resource limits, the line that denies every delegate, and the path
+  and system lines after the formats are upstream's own, unchanged, from
+  its config/policy-secure.xml.
 -->
 <policymap>
   <policy domain="resource" name="thread" value="2"/>
@@ -36,6 +36,12 @@
 
   <!-- No delegate program runs: Ghostscript is linked in, not run -->
   <policy domain="delegate" rights="none" pattern="*"/>
+  <!-- But ImageMagick holds the linked-in Ghostscript to the delegate
+       policy too, by the name of the delegate a PDF's page is read
+       through, ps:alpha, and by the program that delegate names, gs.
+       Allowed for those two alone; the image has no shell, and no gs on
+       the PATH, for a delegate to run as a program -->
+  <policy domain="delegate" rights="execute" pattern="{ps:alpha,gs}"/>
   <!-- No indirect read (@filename), and no pipe -->
   <policy domain="path" rights="none" pattern="@*"/>
   <policy domain="path" rights="none" pattern="|*"/>
