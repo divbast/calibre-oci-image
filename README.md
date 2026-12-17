@@ -61,8 +61,11 @@ repository alone.
   `python/sources.toml` drops. Calibre-Web serves its
   pages through gevent, one of those packages.
 - `runtimelibs` adds the system libraries that Calibre's build,
-  Calibre-Web and the tools below need beyond the base's own: 72 packages
-  from Docker Hardened Images' repository, each pinned. The runtime has no
+  Calibre-Web and the tools below need beyond the base's own: 103
+  packages on arm64 and 105 on amd64 from Docker Hardened Images'
+  repository, each pinned. Among them is Mesa, with LLVM and z3, which
+  Qt WebEngine's libgbm and libglvnd's libEGL and libGLX depend on,
+  though PDFs are drawn with no graphics card. The runtime has no
   dpkg, so each package's entry goes to `/var/lib/dpkg/status.d`, where
   the base lists its own packages and the scan reads them, with the
   package's list of files, its `md5sums`, beside it, so the scan knows
@@ -87,8 +90,8 @@ repository alone.
   static Go binary on the standard library alone.
 - `libcheck` puts the image's files together and checks that each program
   and library in them finds every library it needs. It leaves out, by
-  name, 19 files of Calibre's build that need a library neither that
-  build nor Docker Hardened Images ships. Each of the 19 is for a screen,
+  name, 17 files of Calibre's build that need a library neither that
+  build nor Docker Hardened Images ships. Each of the 17 is for a screen,
   a device or speech, which a server does not have. It then runs
   Ghostscript, loads ImageMagick, and proves ImageMagick's policy, as
   [ImageMagick](#imagemagick) says.
@@ -806,11 +809,6 @@ it, on loopback.
   does not offer Google Drive. Every other optional part of Calibre-Web is
   installed: Gmail, Goodreads, LDAP, OAuth sign-in, the metadata
   providers, comics and Kobo sync.
-- **Mesa and LLVM.** Calibre's PDF output draws its pages in software, with
-  no graphics card, so the image ships no graphics drivers, nor the LLVM
-  and z3 they bring. The package entries of libEGL and libGLX, `libegl1`
-  and `libglx0`, therefore each name a dependency that is not installed,
-  `libegl-mesa0` and `libglx-mesa0`.
 
 ### PDF output
 
@@ -829,26 +827,6 @@ that draws pages runs under Chromium's seccomp-bpf sandbox. The image sets
 
 A value of your own replaces the image's. Keep `--disable-gpu` in it, or
 every PDF fails, and keep the other two under Podman.
-
-Calibre 9.19.0 comes with Qt WebEngine 6.10.1, which sometimes stops a PDF
-conversion just as it starts to draw the pages. In the Content Server, the
-conversion then fails, and its log ends at `Rendering 1 HTML files`,
-followed by `EOFError`. For Calibre-Web, only `ebook-convert` was tested,
-the Calibre program it runs to convert. It stopped in the same way, with
-exit status 139. This happens more often when the machine is busy or has
-few processors. In tests, these conversions stopped ("alone" means
-Calibre's conversion run on its own, without the Content Server):
-
-- one processor: 2 of 60 in the Content Server, 4 of 60 alone, and 1 of
-  60 in `ebook-convert`;
-- four processors, one conversion at a time, alone: 2 of 80;
-- 17 processors, eight containers at once: 2 of 160 in the Content
-  Server, and 4 to 10 of 160 alone;
-- 17 processors, one conversion at a time, alone: none of 80.
-
-Nothing is lost. The book keeps the formats it had, and converting it
-again works. Qt fixed this in Qt WebEngine 6.10.2, so it stops once a
-Calibre release comes with that version or a newer one.
 
 ### ImageMagick
 

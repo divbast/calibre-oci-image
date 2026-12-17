@@ -291,8 +291,8 @@ or read in upstream's source where the line says so:
   on (50 of 50, idle and with the CPUs busy); the first look still waits
   that second, so that a SIGTERM that is slow to act is never taken for a
   lost one
-- The image: 2.34 GB on disk and 585 MB compressed on arm64, 2.37 GB and
-  596 MB on amd64. Calibre's bundle is about 870 MiB of it
+- The image: 2.55 GB on disk on arm64, about 200 MB of it Mesa, LLVM and
+  z3. Calibre's bundle is about 870 MiB of it
 - `/tmp`, at 2 GiB: a 300 MiB add through 8080 grows
   it by under 16 MiB, its copies going to `/config/calibre/tmp`; a 300 MiB
   upload through 8083 holds 600 MiB of it, two copies, while Calibre-Web
@@ -344,9 +344,7 @@ or read in upstream's source where the line says so:
   EPUBs to KEPUB, and `/gdrive/watch/callback`. Calibre-Web's own Restart
   keeps its PID (`os.execv`); its Shutdown ends it, and the supervisor
   starts it again
-- EPUB to PDF in the Content Server: 2.1 s on arm64 and 3.1 s on amd64,
-  with no Mesa. Leaving Mesa, LLVM and z3 out saved 254 MB on disk and
-  changed no result
+- EPUB to PDF in the Content Server: 2.1 s on arm64 and 3.1 s on amd64
 - Chromium needs the image's `QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu
   --disable-namespace-sandbox --disable-dev-shm-usage"`. Under rootless
   Podman, without the second, its namespace sandbox starts and then
@@ -358,36 +356,6 @@ or read in upstream's source where the line says so:
   logs "Activated seccomp-bpf sandbox for process type: renderer" on
   both engines. Never `QTWEBENGINE_DISABLE_SANDBOX`: it turns Chromium's
   whole sandbox off, the seccomp-bpf filter with it
-- Calibre 9.19.0's bundle carries Qt WebEngine 6.10.1, Chromium 134. Its
-  browser thread can read the GPU thread's channel manager before that
-  thread has made it (QTBUG-142720, QTBUG-142497; fixed in 6.10.2). When
-  it does, the PDF worker ends with a segmentation fault just as Chromium
-  starts to draw the pages. In the Content Server, the job's log ends at
-  `Rendering 1 HTML files`, and calibre-server's traceback is `EOFError`
-  in `simple_worker.py`. For Calibre-Web, only `ebook-convert`, which it
-  runs, was measured: it ends with exit status 139 (SIGSEGV). Converting
-  again works. Measured, the same runs as the README gives:
-  - one CPU: 2 of 60 through 8080, 4 of 60 through the worker alone, and
-    1 of 60 in `ebook-convert`;
-  - four CPUs, the worker alone, one conversion at a time: 2 of 80;
-  - 17 CPUs, eight containers at once: 2 of 160 through 8080, and 4, 6
-    and 10 of 160 through the worker alone;
-  - 17 CPUs, the worker alone, one conversion at a time: 0 of 80.
-
-  It failed just as often in each of these cases, each tested on its own:
-  `--disable-dev-shm-usage` left out, `--disable-namespace-sandbox` left
-  out, the whole variable unset, `/tmp` without `noexec`, no contract
-  confinement and no seccomp, and either engine
-- `TestPDFOutputSandboxed` reads the bundle's Qt WebEngine version once
-  a run. It converts again, once, only when that version is exactly
-  6.10.1 and the conversion failed in exactly that way, and it says so in
-  its log. A FATAL line of Chromium's after `Rendering 1 HTML files` is
-  not that way. On any other version, older or newer, it never converts
-  again. The seccomp-bpf check reads only the job log of the attempt that
-  worked. The retry and the README's note go once the bundle's Qt
-  WebEngine is 6.10.2 or newer. With them come a test that the version is
-  6.10.2 or newer, and a test that PDF output works while the CPUs are
-  busy
 - Without libc-bin's `C.utf8`, Qt warned of a `C` locale at every
   calibre-server start; with it, never. Calibre names its folders and
   files in ASCII, and Calibre-Web in Unicode, whatever the locale; each
@@ -406,11 +374,14 @@ or read in upstream's source where the line says so:
   start. Calibre-Web warns that it finds no time zone, and uses UTC (the
   image has the zone data, and `TZ` works), and that flask-limiter keeps
   its counts in memory
-- 485 ELF files on arm64, and 493 on amd64, find every library they need;
-  the 19 named in `libcheck` are left out. 72 DHI packages are added, the
-  same on both arches; `status.d` holds 113 entries, 41 of them the
-  base's, plus a `.md5sums` beside each of the 72 unpacked debs, and
-  grype lists the entries as `pkg:deb` components
+- 497 ELF files on arm64 find every library they need; the 17 named in
+  `libcheck` are left out. 103 DHI packages are added on arm64, and 105
+  on amd64, where Mesa also brings libdrm-intel1 and libpciaccess0;
+  `status.d` holds 144 entries on arm64, 41 of them the base's, plus a
+  `.md5sums` beside each of the 103 unpacked debs, and grype lists the
+  entries as `pkg:deb` components. libXtst brings x11-common, and with
+  it lsb-base and sysvinit-utils, whose `pidof`, `killall5` and
+  `fstab-decode` are no shell
 
 ### The rules the build keeps
 
@@ -427,9 +398,11 @@ or read in upstream's source where the line says so:
   libssl-dev, whose older build the `-dev` image has; libcurl4t64 with
   curl): apt keeps an installed build, and never goes back to an older
   one, to meet an exact dependency, and refuses the root instead. The
-  runtimelibs stage is resolved against the runtime's packages, and its
-  `allow_unmet` names the two Mesa dependencies the stage's own
-  `apt-get check` allows. `just lint` runs `divbast-apt-lock -check`
+  runtimelibs stage is resolved against the runtime's packages, and the
+  stage's own `apt-get check` allows no dependency unmet. Qt WebEngine
+  links Mesa's libgbm, and libgbm, libEGL and libGLX depend on Mesa's
+  drivers, so Mesa, LLVM and z3 ship, though Chromium draws with no GPU.
+  `just lint` runs `divbast-apt-lock -check`
 - **Calibre's bundle must be signed by `keys/calibre-release.asc`**, the
   release key, fingerprint `3CE1780F78DD88DF45194FD706BC317B515ACE7C`,
   which must be the one primary key in the file. The bundle is held to
@@ -492,14 +465,12 @@ or read in upstream's source where the line says so:
   `pkg:deb/Debian/systemd`, that grype does not drop. Whatever counts or
   reads the entries skips `*.md5sums`. A package the runtime already
   ships fails the build, and so does any unmet dependency that
-  `apt-get check` finds, but
-  `libegl1 → libegl-mesa0` and `libglx0 → libglx-mesa0`. No maintainer
-  script runs
+  `apt-get check` finds. No maintainer script runs
 - **`libcheck` proves the tree before it ships.** In a chroot of the
   final tree, the runtime's loader lists each ELF file's libraries, with
   `LD_TRACE_LOADED_OBJECTS` (and `LD_LIBRARY_PATH=/opt/calibre/lib` for
   the bundle's, as Calibre's launchers set), and any `not found` fails,
-  but for the 19 named. Each of the 19 must be in the bundle, so a stale
+  but for the 17 named. Each of the 17 must be in the bundle, so a stale
   name fails too. No package file may replace a runtime file. Ghostscript
   must run, `magic` and `wand` must load, and `check_policy.py` proves the
   ImageMagick policy: a PDF's first page reads to a JPEG, and SVG, MSL,
