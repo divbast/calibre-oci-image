@@ -36,7 +36,7 @@ ARG KEPUBIFY_COMMIT=a6f2d71fdad309384e7df31c043bf7ec3a859e82
 # version is also the Python the uv project is resolved for. CI verifies its
 # signature by Docker before anything is built, as it does every stage's
 # image below.
-ARG RUNTIME_IMAGE=dhi.io/python:3.15.3-debian13@sha256:8e0c35bbf82b14d88065b8d5e3483a0a0e99bfaf399e04e43880e92d665f773b
+ARG RUNTIME_IMAGE=dhi.io/python:3.15.3-debian13@sha256:a16afd4de484fae29fbe9aa4f36631fcde437375cc893d29d9d6276a011634fe
 
 FROM ${RUNTIME_IMAGE} AS runtime
 
@@ -51,7 +51,7 @@ FROM ${RUNTIME_IMAGE} AS runtime
 # Ghostscript's tarball, gpgv for the bundle's signature, and the headers
 # that ImageMagick, Ghostscript and the Python packages with C code build
 # against. Python's headers come with the image.
-FROM dhi.io/python:3.15.3-debian13-dev@sha256:75c0f8bcabc49436087a5996563b0575748387507dd97a2a1b893eda317cf21d AS toolchain
+FROM dhi.io/python:3.15.3-debian13-dev@sha256:50a78eb4168744687a8850f1ed0d721fd3e7ca61fe803a1bfab846b5055e6f2f AS toolchain
 ARG TARGETARCH
 # divbast-ci is the named build context ci's builds pass, which hadolint cannot know
 # hadolint ignore=DL3022
