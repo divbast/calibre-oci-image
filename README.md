@@ -906,7 +906,7 @@ shell to run a command given as one string.
 
 ## The pipeline
 
-Every pull request and push to main runs divbast/ci's `app-check.yml`:
+Every pull request, and the merge queue, runs divbast/ci's `app-check.yml`:
 lint (the Go code, the Containerfile, the workflows, REUSE, the Python
 helpers, and the Python project against Calibre-Web's requirements), a
 build for amd64 and arm64 once every image the build starts from is
@@ -951,8 +951,8 @@ those:
 
 ## Dependency updates
 
-Renovate opens a pull request for each new input, and merges it once every
-check passes:
+Renovate opens a pull request for each new input, and adds it to the merge
+queue once every check passes:
 
 - each Calibre release. The update empties the two checksums of Calibre's
   build, and the pull request fills them in from the files
@@ -996,7 +996,12 @@ under 3 days old. Its build group is generated too, from the
 that needs other build tools brings them in its own pull request. Renovate moves a package within those ranges alone, so
 it proposes nothing the build would refuse.
 
-The repository variable `CALIBRE_AUTOMERGE` stops Renovate merging when
+Each green Renovate update joins the merge queue of `main`, which tests it on
+top of `main` and merges it with a squash. Renovate rebases an open update
+only when it conflicts with `main`, and a pull request that fails in the
+queue is marked red until its next commit.
+
+The repository variable `CALIBRE_AUTOMERGE` stops Renovate queueing when
 it is anything but `enabled`:
 
 ```bash

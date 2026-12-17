@@ -583,8 +583,10 @@ or read in upstream's source where the line says so:
 ## Dependency updates
 
 Renovate, through divbast/ci's `renovate.yml`, opens a PR for each new
-input and merges it once every check passes, while `CALIBRE_AUTOMERGE` is
-`enabled`:
+input and adds it to main's merge queue once every check passes, while
+`CALIBRE_AUTOMERGE` is `enabled`. The queue tests it on top of main and
+merges it with a squash; Renovate rebases it only when it conflicts with
+main, and a PR that fails in the queue is marked red until its next commit:
 
 - Calibre's GitHub releases, `v<version>`; the update empties both
   checksums;

@@ -12,22 +12,22 @@ ARG CALIBRE_SHA256_X86_64=7627722d7357a35fa5bf5524ea5f9ae2f11a08b46a9ec58d3120aa
 ARG CALIBRE_SHA256_ARM64=6c4edc6946a2582281a8759e40b156ae22cf53de357acfc5d8c989205a98661b
 # Calibre-Web is built from its master branch, by a full
 # commit, and the checksum of the archive GitHub makes from it
-ARG CALIBRE_WEB_COMMIT=b14e83562a162ad23a0720b72d5f089f01b0d8d4
-ARG CALIBRE_WEB_SHA256=f0b2f4fb537167c1de49353858f031c1f937b540d382b61968f4848e78a1f88d
+ARG CALIBRE_WEB_COMMIT=c9b2e581bca0dc0825241fdfc46221fd941d9d35
+ARG CALIBRE_WEB_SHA256=3a67ea0672e9d518ba9d44339cb452e1d9ae5670e9d9c950d3a7d1242224ab0f
 # The tag that names both apps, <Calibre version>-cw.<first 7 of the
 # Calibre-Web commit>, written by go run ./cmd/divbast-pins, which -check
 # holds to them
-ARG IMAGE_PAIR=9.20.0-cw.b14e835
+ARG IMAGE_PAIR=9.20.0-cw.c9b2e58
 # ImageMagick, built from the commit its annotated tag names
 ARG IMAGEMAGICK_VERSION=7.1.2-36
 ARG IMAGEMAGICK_COMMIT=dcec873ede2912a1b045a50fd54cd138ee5f3fa4
 # Ghostscript's source tarball, from the release tagged gs<GHOSTSCRIPT_TAG>
-ARG GHOSTSCRIPT_VERSION=10.08.0
-ARG GHOSTSCRIPT_TAG=10080
-ARG GHOSTSCRIPT_SHA256=c20492bc8ebb96c87fa2e52a0926e1cda8cde95d66145e018ac713fed5da38cf
+ARG GHOSTSCRIPT_VERSION=10.08.1
+ARG GHOSTSCRIPT_TAG=10081
+ARG GHOSTSCRIPT_SHA256=d0fd005b1c4bdefdc7f4810c944854475579cd0d64dfdb4aca45203d8744eca8
 # kepubify, built from the commit its tag names
-ARG KEPUBIFY_VERSION=5.0.0
-ARG KEPUBIFY_COMMIT=29f338fe1239f3aa61e9df606fe3c5b9bda30362
+ARG KEPUBIFY_VERSION=5.1.0
+ARG KEPUBIFY_COMMIT=a6f2d71fdad309384e7df31c043bf7ec3a859e82
 # The runtime: Docker Hardened Images' Python on Debian 13, with no shell,
 # no package manager, its nonroot user 65532, and pip, setuptools and wheel,
 # which DHI ships in it and nothing here runs. The app runs on its Python,
@@ -36,7 +36,7 @@ ARG KEPUBIFY_COMMIT=29f338fe1239f3aa61e9df606fe3c5b9bda30362
 # version is also the Python the uv project is resolved for. CI verifies its
 # signature by Docker before anything is built, as it does every stage's
 # image below.
-ARG RUNTIME_IMAGE=dhi.io/python:3.15.3-debian13@sha256:8e0c35bbf82b14d88065b8d5e3483a0a0e99bfaf399e04e43880e92d665f773b
+ARG RUNTIME_IMAGE=dhi.io/python:3.15.3-debian13@sha256:a16afd4de484fae29fbe9aa4f36631fcde437375cc893d29d9d6276a011634fe
 
 FROM ${RUNTIME_IMAGE} AS runtime
 
@@ -51,7 +51,7 @@ FROM ${RUNTIME_IMAGE} AS runtime
 # Ghostscript's tarball, gpgv for the bundle's signature, and the headers
 # that ImageMagick, Ghostscript and the Python packages with C code build
 # against. Python's headers come with the image.
-FROM dhi.io/python:3.15.3-debian13-dev@sha256:75c0f8bcabc49436087a5996563b0575748387507dd97a2a1b893eda317cf21d AS toolchain
+FROM dhi.io/python:3.15.3-debian13-dev@sha256:50a78eb4168744687a8850f1ed0d721fd3e7ca61fe803a1bfab846b5055e6f2f AS toolchain
 ARG TARGETARCH
 # divbast-ci is the named build context ci's builds pass, which hadolint cannot know
 # hadolint ignore=DL3022
@@ -287,7 +287,7 @@ RUN install -d /app/calibre-web \
 # gets three retries, 10s, 30s and 90s apart, so one dropped connection
 # does not cost the daily slot.
 FROM toolchain AS deps
-COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13.17@sha256:8378047194bd6f361220fb1a9af9cebb3f348ae967f2c7d5997d47fc3dd64fe9 /uv /usr/local/bin/uv
 COPY pyproject.toml uv.lock python/pip_check.py /src/
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN --network=none export UV_NO_CACHE=1 UV_PYTHON_DOWNLOADS=never; \
@@ -475,7 +475,7 @@ RUN ./configure --prefix=/opt/imagemagick --disable-static --enable-shared --wit
 # GitHub repository by commit, with the tag checked as ImageMagick's is,
 # its Go modules fetched by go.sum, then built with no network, static,
 # with its version set as upstream's release builds set it.
-FROM dhi.io/golang:1.27.4-debian13-dev@sha256:9a8a57d2e4e8b8539d502f819a8fd9d2827b2fe9da344b0d9a10ecff708165cf AS kepubify
+FROM dhi.io/golang:1.27.5-debian13-dev@sha256:2ea8dc9f125444ac0670d10041519d299365a6997d61ce39306d3397ee65b60b AS kepubify
 ARG KEPUBIFY_VERSION
 ARG KEPUBIFY_COMMIT
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
@@ -524,7 +524,7 @@ ARG IMAGEMAGICK_VERSION
 ARG GHOSTSCRIPT_VERSION
 ARG KEPUBIFY_VERSION
 COPY --from=calibre /sources.json /pyproject.toml /tmp/
-COPY --from=ghcr.io/divbast/unrar:latest@sha256:eda0f5388061fe4af74966b7e60e9b2152bfb1890335b0586b783cdc71abd478 /records/sbom.cdx.json /tmp/unrar.cdx.json
+COPY --from=ghcr.io/divbast/unrar:latest@sha256:862ce261a21d7b1987e94de0d308a593b26ed4a37c7f58ce0d887ed5ace7a5f7 /records/sbom.cdx.json /tmp/unrar.cdx.json
 COPY --from=ghostscript /out/jbig2dec.version /tmp/jbig2dec.version
 COPY sbom/sboms.py /tmp/sboms.py
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
@@ -545,7 +545,7 @@ RUN read -r jbig2dec </tmp/jbig2dec.version \
 # Calibre-Web runs. Static, on the standard library. Calibre-Web finds
 # its two Calibre programs in /opt/calibre-bin: ebook-convert is
 # Calibre's, and calibredb is this command.
-FROM dhi.io/golang:1.27.4-debian13-dev@sha256:9a8a57d2e4e8b8539d502f819a8fd9d2827b2fe9da344b0d9a10ecff708165cf AS probe
+FROM dhi.io/golang:1.27.5-debian13-dev@sha256:2ea8dc9f125444ac0670d10041519d299365a6997d61ce39306d3397ee65b60b AS probe
 ARG CALIBRE_VERSION
 ARG CALIBRE_WEB_COMMIT
 WORKDIR /src
@@ -603,7 +603,7 @@ COPY --from=calibre /opt/calibre /check/opt/calibre
 COPY --from=deps /app /check/app
 COPY --from=ghostscript /opt/ghostscript /check/opt/ghostscript
 COPY --from=imagemagick /opt/imagemagick /check/opt/imagemagick
-COPY --from=ghcr.io/divbast/unrar:latest@sha256:eda0f5388061fe4af74966b7e60e9b2152bfb1890335b0586b783cdc71abd478 --chmod=0755 /unrar /check/usr/local/bin/unrar
+COPY --from=ghcr.io/divbast/unrar:latest@sha256:862ce261a21d7b1987e94de0d308a593b26ed4a37c7f58ce0d887ed5ace7a5f7 --chmod=0755 /unrar /check/usr/local/bin/unrar
 COPY imagemagick/check_policy.py /check/tmp/check_policy.py
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN while read -r f; do \
@@ -699,12 +699,12 @@ COPY --from=kepubify /out/kepubify /usr/local/bin/kepubify
 # in divbast/native-tools from its source and attested there. ci's
 # divbast-verify-images checks the attestation of this digest before the
 # image builds, and Renovate moves the digest
-COPY --from=ghcr.io/divbast/unrar:latest@sha256:eda0f5388061fe4af74966b7e60e9b2152bfb1890335b0586b783cdc71abd478 --chmod=0755 /unrar /usr/local/bin/unrar
+COPY --from=ghcr.io/divbast/unrar:latest@sha256:862ce261a21d7b1987e94de0d308a593b26ed4a37c7f58ce0d887ed5ace7a5f7 --chmod=0755 /unrar /usr/local/bin/unrar
 # The licences the four tools ship under, beside the binaries' own notices
 COPY --from=ghostscript /out/doc /usr/local/share/doc/ghostscript
 COPY --from=imagemagick /out/doc /usr/local/share/doc/imagemagick
 COPY --from=kepubify /out/doc /usr/local/share/doc/kepubify
-COPY --from=ghcr.io/divbast/unrar:latest@sha256:eda0f5388061fe4af74966b7e60e9b2152bfb1890335b0586b783cdc71abd478 /doc/unrar /usr/local/share/doc/unrar
+COPY --from=ghcr.io/divbast/unrar:latest@sha256:862ce261a21d7b1987e94de0d308a593b26ed4a37c7f58ce0d887ed5ace7a5f7 /doc/unrar /usr/local/share/doc/unrar
 COPY --from=sbom /out/calibre-bundle.cdx.json /out/tools.cdx.json /usr/local/share/divbast/
 # The first-start helpers PID 1 runs, one in Calibre's Python and one in
 # Calibre-Web's
