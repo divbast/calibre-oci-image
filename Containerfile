@@ -298,7 +298,7 @@ RUN install -d /app/calibre-web \
 # gets three retries, 10s, 30s and 90s apart, so one dropped connection
 # does not cost the daily slot.
 FROM toolchain AS deps
-COPY --from=ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13.17@sha256:8378047194bd6f361220fb1a9af9cebb3f348ae967f2c7d5997d47fc3dd64fe9 /uv /usr/local/bin/uv
 COPY pyproject.toml uv.lock python/pip_check.py /src/
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN --network=none export UV_NO_CACHE=1 UV_PYTHON_DOWNLOADS=never; \
