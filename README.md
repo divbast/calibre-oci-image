@@ -858,7 +858,9 @@ those Calibre-Web uses: PDF, which it reads alone, through Ghostscript,
 and JPEG, PNG, WebP, GIF, TIFF and BMP. Its limits and its other rules are
 upstream's own secure policy: no delegate program runs, and no `@file` or
 `|command` path is read. Ghostscript is built into ImageMagick, not run as
-a program, so a PDF's first page still becomes its cover. ImageMagick's
+a program, so a PDF's first page still becomes its cover: ImageMagick
+holds it to the delegate policy too, which allows the two names it is
+checked by, `ps:alpha` and `gs`, and no other. ImageMagick's
 XML support is on, for the XMP metadata a PDF can carry. The build proves
 the policy: a PDF reads to a JPEG, and SVG, MSL, PostScript and EPS are
 refused, and so is writing a PDF.
