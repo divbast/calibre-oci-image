@@ -708,7 +708,8 @@ RUN while read -r f; do \
     sites=(/check/app/venv/lib/python3*/site-packages); \
     python3 -I /tmp/licences/check-licences.py --table /tmp/licences/licences.json --site "${sites[0]}" \
         --added /out/var/lib/dpkg/status.d --root /check \
-        --sbom /tmp/licences/calibre-bundle.cdx.json --sbom /tmp/licences/tools.cdx.json --expect "${LICENSES}"; \
+        --sbom /tmp/licences/calibre-bundle.cdx.json --sbom /tmp/licences/tools.cdx.json --expect "${LICENSES}" \
+        --arch "$(dpkg --print-architecture)"; \
     rm -rf /check /tmp/elf /tmp/list /tmp/missing /tmp/loaded /tmp/licences
 
 FROM runtime

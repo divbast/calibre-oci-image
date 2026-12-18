@@ -190,9 +190,10 @@ def declared(meta: email.message.Message) -> str:
 class Check:
     """What the image ships, gathered against the table, and every failure found."""
 
-    def __init__(self, table: dict) -> None:
-        """Start with the table's own terms."""
+    def __init__(self, table: dict, arch: str) -> None:
+        """Start with the table's own terms, for the image of Debian architecture arch."""
         self.table = table
+        self.arch = arch
         self.found: set[str] = set()
         self.other: set[str] = set()
         self.errors: list[str] = []
@@ -283,7 +284,9 @@ class Check:
         for package in packages:
             self.copyright(package, root / "usr/share/doc" / package / "copyright")
         for package in sorted(set(files) - set(packages)):
-            self.errors.append(f"ERROR: build/licences.json names {package}, which the image no longer ships")
+            # A package one architecture alone pulls in is named with it
+            if files[package].get("arch", self.arch) == self.arch:
+                self.errors.append(f"ERROR: build/licences.json names {package}, which the image no longer ships")
 
     def copyright(self, package: str, path: pathlib.Path) -> None:
         """Gather the licences of one DHI package, from its copyright file."""
@@ -354,9 +357,10 @@ def main() -> int:
     p.add_argument("--root", type=pathlib.Path, required=True, help="the image's tree, for /usr/share/doc")
     p.add_argument("--sbom", type=pathlib.Path, action="append", default=[], help="an SBOM the image carries")
     p.add_argument("--expect", required=True, help="the licences label the Containerfile gives")
+    p.add_argument("--arch", required=True, help="the image's Debian architecture")
     args = p.parse_args()
 
-    check = Check(json.loads(args.table.read_text()))
+    check = Check(json.loads(args.table.read_text()), args.arch)
     check.python(args.site)
     check.debian(args.added, args.root)
     for sbom in args.sbom:

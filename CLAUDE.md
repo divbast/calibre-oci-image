@@ -524,7 +524,9 @@ or read in upstream's source where the line says so:
   metadata fails until a person reads it again, and an entry the package
   no longer needs is taken out by the tool. The table also holds the
   repository's own terms, the Debian licence names as SPDX writes them,
-  each copyright file that is not machine-readable by its sha256, and
+  each copyright file that is not machine-readable by its sha256 (with
+  `arch` for a package one architecture alone adds: libdrm-intel1 and
+  libpciaccess0 on amd64), and
   `other`, the terms of what the tool cannot read before the build: the
   DHI packages, the bundle's libraries and the tools; the build prints
   the list to set when it is not exactly those. The bundle's libraries'

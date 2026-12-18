@@ -657,6 +657,11 @@
       "sha256": "512c9a57fd8b449aa157351da9df07bf8e19f767e496a72205a4020268ddb2e0",
       "spdx": "MIT"
     },
+    "libdrm-intel1": {
+      "arch": "amd64",
+      "sha256": "512c9a57fd8b449aa157351da9df07bf8e19f767e496a72205a4020268ddb2e0",
+      "spdx": "MIT"
+    },
     "libdrm2": {
       "sha256": "512c9a57fd8b449aa157351da9df07bf8e19f767e496a72205a4020268ddb2e0",
       "spdx": "MIT"
@@ -672,6 +677,11 @@
     "libgcrypt20": {
       "sha256": "4feae258cab1ad4743fb569a77e0b2a5b7a0199520bdbc0a613916291b9aa8a8",
       "spdx": "LGPL-2.1-or-later AND GPL-2.0-or-later AND BSD-3-Clause AND (BSD-3-Clause OR GPL-2.0-only) AND (BSD-3-Clause OR GPL-1.0-or-later) AND X11 AND FSFULLR AND LicenseRef-Public-Domain AND LicenseRef-OCB-1"
+    },
+    "libpciaccess0": {
+      "arch": "amd64",
+      "sha256": "59f90c1ad1face5bd0a516feb8a71e005075d532c522b64ff06b2bfeebde8fe8",
+      "spdx": "MIT AND X11 AND ISC"
     },
     "libx11-6": {
       "sha256": "0b380a7fd5b2228f26e9585e56f14812efd3350f3df307507d2bc055dfd8de3e",
