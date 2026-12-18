@@ -5,8 +5,10 @@ package pins
 
 import "testing"
 
-// -check writes the same caps again, so only a test notices a tool that
-// stops writing them.
+// TestCaps guards the filtering rules: lower bounds are dropped, a marker
+// the image does not meet or an extra nobody asks for gives no cap, and
+// equal clauses are merged once. -check cannot catch a change to them,
+// as it compares the tool with itself.
 func TestCaps(t *testing.T) {
 	t.Parallel()
 	askers := []Asker{

@@ -219,7 +219,7 @@ func run(ctx context.Context, args []string, up *pins.Upstream, stdout, stderr i
 // is stale.
 func checkFiles(ctx context.Context, up *pins.Upstream, dir string, files, old map[string][]byte, stdout, stderr io.Writer) int {
 	stale := 0
-	for _, p := range []string{pins.ContainerfilePath, pins.PyprojectPath, pins.TyPath, pins.LicencesPath, pins.FrozenPath} {
+	for _, p := range []string{pins.ContainerfilePath, pins.PyprojectPath, pins.TyPath, pins.LicencesPath, pins.FrozenPath, pins.BoundsPath} {
 		data, ok := files[p]
 		if !ok || bytes.Equal(old[p], data) {
 			continue
