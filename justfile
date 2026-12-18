@@ -65,14 +65,14 @@ lint:
     {{ just_executable() }} ci-fresh actions-check workflow-audit actionlint shell-lint go-lint go-test reuse-lint app-lint
     {{ just_executable() }} python-lint
 
-# The Python helpers in firstrun/, sbom/ and imagemagick/, and the import
-# test's script, formatted as ruff format leaves them, under every ruff
+# The Python helpers in firstrun/, sbom/, build/ and imagemagick/, and the
+# import test's script, formatted as ruff format leaves them, under every ruff
 # rule but the few ruff.toml lifts, and type-checked by ty, with no cache
 # written to the checkout; then the uv project, whose pyproject.toml must
 # be what python/sources.toml gives, as divbast-pins -check finds it
 # against Calibre-Web's requirements files, whose uv.lock uv must find
 # current, offline, and whose Containerfile checksums must be what their
-# downloads serve
+# downloads serve, and whose licences what the packages declare
 python-lint:
     ruff format --no-cache --check . && ruff check --no-cache . && ty check .
     go run ./cmd/divbast-pins -check

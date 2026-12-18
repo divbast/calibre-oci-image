@@ -33,15 +33,14 @@ type Backends struct {
 	// hand are python/sources.toml's build, normalised
 	hand []string
 	mu   sync.Mutex
-	// read are the [build-system] requires of each source release read,
-	// by its sha256
-	read map[string][]string
+	// read is each source release read, by its sha256
+	read map[string]Sdist
 }
 
 // NewBackends returns what reads the build backends of g's source
 // releases from up.
 func NewBackends(up *Upstream, g *Generated) *Backends {
-	return &Backends{up: up, python: g.python, hand: g.hand, read: map[string][]string{}}
+	return &Backends{up: up, python: g.python, hand: g.hand, read: map[string]Sdist{}}
 }
 
 // asked is what one asker asks of a build backend: who asks, as a source
@@ -220,29 +219,36 @@ func (b *Backends) requires(ctx context.Context, builds []Locked) ([][]string, e
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			b.mu.Lock()
-			got, ok := b.read[l.Sdist.SHA256]
-			b.mu.Unlock()
-			if ok {
-				out[i] = got
-				return
-			}
-			project, err := ReadSdist(ctx, b.up, *l.Sdist)
+			s, err := b.Sdist(ctx, *l.Sdist)
 			if err == nil {
-				got, err = buildRequires(project)
+				out[i], err = buildRequires(s.Project)
 			}
 			if err != nil {
 				errs[i] = fmt.Errorf("%s %s: %s: %w", l.Name, l.Version, l.Sdist.URL, err)
-				return
 			}
-			b.mu.Lock()
-			b.read[l.Sdist.SHA256] = got
-			b.mu.Unlock()
-			out[i] = got
 		})
 	}
 	wg.Wait()
 	return out, errors.Join(errs...)
+}
+
+// Sdist returns what ReadSdist reads from f, reading each source release
+// once, however often it is asked for.
+func (b *Backends) Sdist(ctx context.Context, f File) (Sdist, error) {
+	b.mu.Lock()
+	s, ok := b.read[f.SHA256]
+	b.mu.Unlock()
+	if ok {
+		return s, nil
+	}
+	s, err := ReadSdist(ctx, b.up, f)
+	if err != nil {
+		return s, err
+	}
+	b.mu.Lock()
+	b.read[f.SHA256] = s
+	b.mu.Unlock()
+	return s, nil
 }
 
 // buildRequires reads project's [build-system] requires: legacyBuild for

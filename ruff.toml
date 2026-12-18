@@ -31,6 +31,8 @@ ignore = [
 # And the deps stage's pip check, which it runs by its path
 "python/*.py" = ["INP001"]
 "imagemagick/*.py" = ["INP001"]
+# And the libcheck stage's licence check
+"build/*.py" = ["INP001"]
 # The import test's script, which the test passes to the image's Python
 # with -c, is no package either
 "test/acceptance/imports/imports.py" = ["INP001"]

@@ -4,16 +4,19 @@
 """Write the image's two CycloneDX SBOMs, of what no scanner sees in it.
 
 The Containerfile's sbom stage runs this, in the build's own Python, as
-``python3 -I sboms.py --sources <sources.json> --pyproject <pyproject.toml> --unrar-sbom <cdx.json> --out <dir>``.
+``python3 -I sboms.py --sources <sources.json> --pyproject <pyproject.toml>
+--frozen <frozen.json> --unrar-sbom <cdx.json> --out <dir>``.
 
 ``calibre-bundle.cdx.json`` names the libraries Calibre's build compiled
 into its Linux bundle, from the bundle's ``bypy/sources.json``: every
 entry built for Linux, but for the build's own tools. Each is named by the
 CPE the scan matches it by, with its licence, from the table below. It
 also names the Python packages Calibre freezes into the bundle, from the
-dependencies its ``pyproject.toml`` pins, each by its PyPI purl. A library
-or package a table does not name fails the build, with a line saying what
-to add, so that none goes unlisted.
+dependencies its ``pyproject.toml`` pins, each by its PyPI purl, with the
+licence ``sbom/frozen.json`` gives it, which divbast-pins writes from each
+package's metadata. A library or package the table or that file does not
+name fails the build, with a line saying what to do, so that none goes
+unlisted.
 
 ``tools.cdx.json`` names the tools the image builds itself: ImageMagick,
 Ghostscript and the jbig2dec inside it, kepubify and unrar. unrar's
@@ -128,66 +131,6 @@ LIBRARIES = {
     "zstd": Library("facebook", "zstandard", "BSD-3-Clause OR GPL-2.0-only"),
 }
 
-# The Python packages Calibre's build freezes into the bundle, by the
-# name pyproject.toml gives each, normalised: the licence each is under,
-# as SPDX writes it, from its release on PyPI.
-FROZEN = {
-    "apify-fingerprint-datapoints": "Apache-2.0",
-    "apsw": "any-OSI",
-    "beautifulsoup4": "MIT",
-    "brotli": "MIT",
-    "browserforge": "Apache-2.0",
-    "chardet": "LGPL-2.1-or-later",
-    "click": "BSD-3-Clause",
-    "deprecated": "MIT",
-    "dnspython": "ISC",
-    "feedparser": "BSD-2-Clause",
-    "feedparser-sgmllib": "PSF-2.0",
-    "fonttools": "MIT",
-    "html2text": "GPL-3.0-or-later",
-    "html5-parser": "Apache-2.0",
-    "html5lib": "MIT",
-    "ifaddr": "MIT",
-    "inflate64": "LGPL-2.1-or-later",
-    "jaconv": "MIT",
-    "jeepney": "MIT",
-    "kgcss": "BSD-3-Clause",
-    "kovidgoyal-langtool": "LGPL-2.1-or-later",
-    "lxml": "BSD-3-Clause",
-    "lxml-html-clean": "BSD-3-Clause",
-    "markdown": "BSD-3-Clause",
-    "mechanize": "BSD-3-Clause OR ZPL-2.1",
-    "msgpack": "Apache-2.0",
-    "multivolumefile": "LGPL-2.1-or-later",
-    "netifaces": "MIT",
-    "pillow": "MIT-CMU",
-    "psutil": "BSD-3-Clause",
-    "py7zr": "LGPL-2.1-or-later",
-    "pybcj": "LGPL-2.1-or-later",
-    "pychm": "GPL-2.0-or-later",
-    "pycryptodome": "BSD-2-Clause AND LicenseRef-Public-Domain",
-    "pygments": "BSD-2-Clause",
-    "pykakasi": "GPL-3.0-or-later",
-    "pyppmd": "LGPL-2.1-or-later",
-    "pyqt6": "GPL-3.0-only",
-    "pyqt6-sip": "BSD-2-Clause",
-    "pyqt6-webengine": "GPL-3.0-only",
-    "pystache": "MIT",
-    "python-dateutil": "Apache-2.0 AND BSD-3-Clause",
-    "regex": "Apache-2.0 AND CNRI-Python",
-    "six": "MIT",
-    "soupsieve": "MIT",
-    "texttable": "MIT",
-    "typing-extensions": "PSF-2.0",
-    "tzdata": "Apache-2.0",
-    "tzlocal": "MIT",
-    "unrardll": "BSD-3-Clause",
-    "webencodings": "BSD-3-Clause",
-    "wrapt": "BSD-2-Clause",
-    "xxhash": "BSD-2-Clause",
-    "zeroconf": "LGPL-2.1-or-later",
-}
-
 # Where the bundle is in the image
 BUNDLE = "/opt/calibre"
 
@@ -296,12 +239,16 @@ def on_linux(marker: str | None) -> bool:
     return (m.group(2) == "linux") == (m.group(1) == "==")
 
 
-def frozen(pyproject: dict[str, object]) -> list[dict[str, object]]:
+def frozen(pyproject: dict[str, object], licences: object) -> list[dict[str, object]]:
     """Return the Python packages Calibre freezes, from its pyproject.toml.
 
     Each is at the version pyproject.toml pins with ==, which Calibre's
-    build installs, and named by its PyPI purl.
+    build installs, named by its PyPI purl, with the licence licences, from
+    sbom/frozen.json, gives it.
     """
+    if not isinstance(licences, dict):
+        msg = "sbom/frozen.json is not an object of licences"
+        raise SBOMError(msg)
     project = pyproject.get("project")
     deps = project.get("dependencies") if isinstance(project, dict) else None
     if not isinstance(deps, list) or not deps:
@@ -317,9 +264,12 @@ def frozen(pyproject: dict[str, object]) -> list[dict[str, object]]:
         if not on_linux(marker):
             continue
         key = normalise(name)
-        licence = FROZEN.get(key)
-        if licence is None:
-            msg = f"pyproject.toml lists {name}, which FROZEN does not name: add its licence"
+        licence = licences.get(key)
+        if not isinstance(licence, str):
+            msg = (
+                f"pyproject.toml lists {name}, which sbom/frozen.json does not name: run go run ./cmd/divbast-pins, "
+                "and add what its notes ask for to build/licences.json"
+            )
             raise SBOMError(msg)
         # Named as PyPI normalises the name, as grype compares it
         components.append(component(key, version, {"purl": f"pkg:pypi/{key}@{version}"}, licence, BUNDLE))
@@ -410,6 +360,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--sources", type=Path, required=True)
     parser.add_argument("--pyproject", type=Path, required=True)
+    parser.add_argument("--frozen", type=Path, required=True)
     parser.add_argument("--unrar-sbom", type=Path, required=True)
     parser.add_argument("--imagemagick", required=True)
     parser.add_argument("--ghostscript", required=True)
@@ -419,7 +370,9 @@ def main() -> int:
     args = parser.parse_args()
     try:
         pyproject = tomllib.loads(args.pyproject.read_text(encoding="utf-8"))
-        write(args.out / "calibre-bundle.cdx.json", bom(bundle(read_sources(args.sources)) + frozen(pyproject)))
+        licences = json.loads(args.frozen.read_text(encoding="utf-8"))
+        components = bundle(read_sources(args.sources)) + frozen(pyproject, licences)
+        write(args.out / "calibre-bundle.cdx.json", bom(components))
         write(args.out / "tools.cdx.json", bom(tools(args)))
     except (OSError, ValueError, tomllib.TOMLDecodeError, SBOMError) as e:
         sys.stderr.write(f"sboms.py: {e}\n")

@@ -60,14 +60,14 @@
   ],
   "packageRules": [
     {
-      "description": "Calibre's releases merge once every check passes: the bundle's signature check and the acceptance suite are what hold one back. Each empties the two checksums, which the repository's own command fills in, and moves IMAGE_PAIR with them, which ci's Renovate allows. The command runs uv lock too, so python and uv are installed for it, python first, as Containerbase installs uv as a tool of a Python.",
+      "description": "Calibre's releases merge once every check passes: the bundle's signature check and the acceptance suite are what hold one back. Each empties the two checksums, which the repository's own command fills in, and moves IMAGE_PAIR with them, and the licences of the Python packages the new bundle freezes, in sbom/frozen.json and the licences label, which ci's Renovate allows. The command runs uv lock too, so python and uv are installed for it, python first, as Containerbase installs uv as a tool of a Python.",
       "matchDepNames": ["kovidgoyal/calibre"],
       "labels": ["calibre"],
       "commitMessagePrefix": "calibre:",
       "automerge": true,
       "postUpgradeTasks": {
         "commands": ["go run ./cmd/divbast-pins"],
-        "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock"],
+        "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock", "build/licences.json", "sbom/frozen.json"],
         "executionMode": "branch",
         "installTools": { "golang": {}, "python": {}, "uv": {} }
       }
@@ -80,7 +80,7 @@
       "automerge": true,
       "postUpgradeTasks": {
         "commands": ["go run ./cmd/divbast-pins"],
-        "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock"],
+        "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock", "build/licences.json", "sbom/frozen.json"],
         "executionMode": "branch",
         "installTools": { "golang": {}, "python": {}, "uv": {} }
       }
@@ -100,7 +100,7 @@
       "automerge": true,
       "postUpgradeTasks": {
         "commands": ["go run ./cmd/divbast-pins"],
-        "fileFilters": ["Containerfile"],
+        "fileFilters": ["Containerfile", "build/licences.json", "sbom/frozen.json"],
         "executionMode": "branch",
         "installTools": { "golang": {}, "python": {}, "uv": {} }
       }
@@ -119,7 +119,7 @@
       "matchFileNames": ["Containerfile"],
       "postUpgradeTasks": {
         "commands": ["go run ./cmd/divbast-pins"],
-        "fileFilters": ["pyproject.toml", "uv.lock", "ty.toml"],
+        "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock", "ty.toml", "build/licences.json", "sbom/frozen.json"],
         "executionMode": "branch",
         "installTools": { "golang": {}, "python": {}, "uv": {} }
       }
@@ -133,7 +133,7 @@
       "commitMessagePrefix": "build:",
       "postUpgradeTasks": {
         "commands": ["go run ./cmd/divbast-pins"],
-        "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock"],
+        "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock", "build/licences.json", "sbom/frozen.json"],
         "executionMode": "branch",
         "installTools": { "golang": {}, "python": {}, "uv": {} }
       }
