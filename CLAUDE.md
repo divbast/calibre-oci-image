@@ -554,7 +554,15 @@ or read in upstream's source where the line says so:
   (a source release's `PKG-INFO` where the image builds it, else the
   wheel's, which PyPI serves beside it) and writes `LICENSES`,
   `build/licences.json` and `sbom/frozen.json`, as the build's rules
-  above say. It writes every file or none: a download, a fetch or
+  above say. From the same metadata's Requires-Dist it writes
+  `python/renovate-bounds.json`, which `renovate.json` extends: for each
+  of `pyproject.toml`'s packages a locked package caps (`<`, `<=`, `!=`,
+  `==` or `~=`, whose marker the image's Linux CPython meets), an
+  `allowedVersions` rule, so Renovate's pep621 manager, which reads only
+  `pyproject.toml`'s ranges, proposes no release uv cannot lock, as
+  pycountry 26 beside comicapi's `<23.0.0`. Each run that moves the lock
+  writes it again, so a cap lifts in the pull request that moves the
+  package asking for it. A build backend's cap is not read. It writes every file or none: a download, a fetch or
   uv that fails leaves each as it was. `just lint` runs it with `-check`,
   which prints a diff of each stale file, and runs `uv lock --check
   --offline`. It needs the network, and uv and Python from `mise.toml`,

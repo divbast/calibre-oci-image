@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+package pins
+
+import "testing"
+
+// -check writes the same caps again, so only a test notices a tool that
+// stops writing them.
+func TestCaps(t *testing.T) {
+	t.Parallel()
+	askers := []Asker{
+		{Name: "comicapi", Version: "3.2.0", Requires: []string{"pycountry (>=20.7.3,<23.0.0)", "pillow>=9", "tomli<3 ; python_version < '3.9'"}},
+		{Name: "other", Version: "1.0", Requires: []string{"pycountry<23.0", "extra-only<2 ; extra == 'x'"}},
+	}
+	caps, err := Caps(askers, DistEnvs("3.15.3"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := caps["pycountry"].Spec; got != "<23.0.0" {
+		t.Errorf("pycountry's cap is %q, want <23.0.0, once", got)
+	}
+	if len(caps) != 1 {
+		t.Errorf("caps are %v: a lower bound, a marker the image does not meet and an extra are no caps", caps)
+	}
+}
