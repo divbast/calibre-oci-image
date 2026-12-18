@@ -36,7 +36,7 @@ ARG KEPUBIFY_COMMIT=a6f2d71fdad309384e7df31c043bf7ec3a859e82
 # version is also the Python the uv project is resolved for. CI verifies its
 # signature by Docker before anything is built, as it does every stage's
 # image below.
-ARG RUNTIME_IMAGE=dhi.io/python:3.15.3-debian13@sha256:a16afd4de484fae29fbe9aa4f36631fcde437375cc893d29d9d6276a011634fe
+ARG RUNTIME_IMAGE=dhi.io/python:3.15.3-debian13@sha256:cc989e300600ba9c13b0f218b7caf0df422fff887fbc050071f392abfed90dbb
 # The licences of everything the image ships beyond its base: this
 # repository's, Calibre's and the libraries and Python packages its bundle
 # carries, Calibre-Web's, each Python package's, Ghostscript's,
