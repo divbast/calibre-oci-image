@@ -137,6 +137,12 @@
         "executionMode": "branch",
         "installTools": { "golang": {}, "python": {}, "uv": {} }
       }
+    },
+    {
+      "description": "comicapi, which Calibre-Web's optional requirements name and the image installs below 3.3, asks for pycountry below 23, as 3.2.0 does, so uv cannot lock a newer pycountry, though Calibre-Web's own range allows one and Renovate's pep621 manager cannot see a limit that a dependency sets. Without this, Renovate proposes pycountry 26, its uv lock fails, and the dashboard lists a repository problem. Lift the limit when a comicapi that allows a newer pycountry is installed.",
+      "matchManagers": ["pep621"],
+      "matchPackageNames": ["pycountry"],
+      "allowedVersions": "<23"
     }
   ]
 }
