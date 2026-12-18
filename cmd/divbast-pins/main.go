@@ -60,7 +60,10 @@
 //     pins; the table, with each entry a package's own License-Expression,
 //     or its absence, no longer needs taken out; and sbom/frozen.json, the
 //     licence of each frozen package, which sbom/sboms.py writes into the
-//     bundle's SBOM.
+//     bundle's SBOM; and python/renovate-bounds.json, a Renovate preset
+//     holding each of pyproject.toml's packages to what the Requires-Dist
+//     of those venv packages asks of it, so Renovate proposes no release
+//     uv cannot lock.
 //
 // uv comes from PATH, as mise.toml pins it, and needs that Python, which
 // mise.toml pins too; uv lock downloads one where none is found.
@@ -71,7 +74,8 @@
 // Renovate runs it in each pull request that moves Calibre, Calibre-Web,
 // Ghostscript, the DHI Python or uv.lock. With -check it writes nothing:
 // it prints a unified diff of the Containerfile, pyproject.toml, ty.toml,
-// build/licences.json and sbom/frozen.json where they differ from what
+// build/licences.json, sbom/frozen.json and python/renovate-bounds.json
+// where they differ from what
 // the sources, the packages' metadata and the source releases the
 // uv.lock there takes give, and then has uv check, offline, that
 // uv.lock is what pyproject.toml resolves to; it exits 1 if any is stale.
@@ -142,7 +146,7 @@ func run(ctx context.Context, args []string, up *pins.Upstream, stdout, stderr i
 		complain(stderr, "note: %s", n)
 	}
 	old := map[string][]byte{}
-	for _, p := range []string{pins.ContainerfilePath, pins.PyprojectPath, pins.TyPath, pins.LockPath, pins.LicencesPath, pins.FrozenPath} {
+	for _, p := range []string{pins.ContainerfilePath, pins.PyprojectPath, pins.TyPath, pins.LockPath, pins.LicencesPath, pins.FrozenPath, pins.BoundsPath} {
 		data, readErr := root.ReadFile(p)
 		if readErr != nil && !errors.Is(readErr, fs.ErrNotExist) {
 			complain(stderr, "%v", readErr)
@@ -193,7 +197,7 @@ func run(ctx context.Context, args []string, up *pins.Upstream, stdout, stderr i
 	files[pins.LockPath] = lock
 	// Every checksum is filled and uv has resolved the set, so every file
 	// is written, or the first write that fails is named
-	for _, p := range []string{pins.ContainerfilePath, pins.PyprojectPath, pins.LockPath, pins.TyPath, pins.LicencesPath, pins.FrozenPath} {
+	for _, p := range []string{pins.ContainerfilePath, pins.PyprojectPath, pins.LockPath, pins.TyPath, pins.LicencesPath, pins.FrozenPath, pins.BoundsPath} {
 		data, ok := files[p]
 		if !ok || bytes.Equal(old[p], data) {
 			continue
@@ -215,7 +219,7 @@ func run(ctx context.Context, args []string, up *pins.Upstream, stdout, stderr i
 // is stale.
 func checkFiles(ctx context.Context, up *pins.Upstream, dir string, files, old map[string][]byte, stdout, stderr io.Writer) int {
 	stale := 0
-	for _, p := range []string{pins.ContainerfilePath, pins.PyprojectPath, pins.TyPath, pins.LicencesPath, pins.FrozenPath} {
+	for _, p := range []string{pins.ContainerfilePath, pins.PyprojectPath, pins.TyPath, pins.LicencesPath, pins.FrozenPath, pins.BoundsPath} {
 		data, ok := files[p]
 		if !ok || bytes.Equal(old[p], data) {
 			continue

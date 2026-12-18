@@ -42,6 +42,8 @@ type Metadata struct {
 	// Declared is what it says of its licence without one, as
 	// check-licences.py's declared() writes it
 	Declared string
+	// Requires are its Requires-Dist entries, in order
+	Requires []string
 }
 
 // ParseMetadata reads core metadata's headers as Python's email parser,
@@ -87,6 +89,8 @@ func ParseMetadata(text []byte) (Metadata, error) {
 			if licence == nil {
 				licence = &f.value
 			}
+		case "requires-dist":
+			m.Requires = append(m.Requires, f.value)
 		case "classifier":
 			if strings.HasPrefix(f.value, "License ::") {
 				classifiers = append(classifiers, strings.TrimPrefix(f.value, "License :: "))
@@ -404,10 +408,32 @@ func LicenceFiles(ctx context.Context, up *Upstream, root *os.Root, b *Backends,
 	if err != nil {
 		return nil, nil, err
 	}
+	bounds, err := capsFile(g, lock, runtime, venv)
+	if err != nil {
+		return nil, nil, err
+	}
 	if g.Containerfile, err = SetArg(g.Containerfile, LicencesArg, `"`+label+`"`); err != nil {
 		return nil, nil, err
 	}
-	return map[string][]byte{LicencesPath: out, FrozenPath: frozenOut}, notes, nil
+	return map[string][]byte{LicencesPath: out, FrozenPath: frozenOut, BoundsPath: bounds}, notes, nil
+}
+
+// capsFile returns BoundsPath: the caps the Requires-Dist of the venv's
+// packages, venv[i] being runtime[i]'s, put on pyproject.toml's packages.
+func capsFile(g *Generated, lock []byte, runtime []Locked, venv []Metadata) ([]byte, error) {
+	extras, err := LockExtras(lock)
+	if err != nil {
+		return nil, err
+	}
+	askers := make([]Asker, len(runtime))
+	for i, l := range runtime {
+		askers[i] = Asker{Name: l.Name, Version: l.Version, Requires: venv[i].Requires, Extras: extras[l.Name]}
+	}
+	caps, err := Caps(askers, DistEnvs(g.python))
+	if err != nil {
+		return nil, err
+	}
+	return Bounds(caps, g)
 }
 
 // parseFrom is ParseMetadata of text, read from where, or the error that

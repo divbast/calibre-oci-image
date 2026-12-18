@@ -2,7 +2,8 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "github>divbast/renovate-config",
-    "github>divbast/renovate-config:app"
+    "github>divbast/renovate-config:app",
+    "github>divbast/calibre-oci-image//python/renovate-bounds"
   ],
   "customManagers": [
     {
@@ -67,7 +68,7 @@
       "automerge": true,
       "postUpgradeTasks": {
         "commands": ["go run ./cmd/divbast-pins"],
-        "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock", "build/licences.json", "sbom/frozen.json"],
+        "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock", "build/licences.json", "sbom/frozen.json", "python/renovate-bounds.json"],
         "executionMode": "branch",
         "installTools": { "golang": {}, "python": {}, "uv": {} }
       }
@@ -80,7 +81,7 @@
       "automerge": true,
       "postUpgradeTasks": {
         "commands": ["go run ./cmd/divbast-pins"],
-        "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock", "build/licences.json", "sbom/frozen.json"],
+        "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock", "build/licences.json", "sbom/frozen.json", "python/renovate-bounds.json"],
         "executionMode": "branch",
         "installTools": { "golang": {}, "python": {}, "uv": {} }
       }
@@ -100,7 +101,7 @@
       "automerge": true,
       "postUpgradeTasks": {
         "commands": ["go run ./cmd/divbast-pins"],
-        "fileFilters": ["Containerfile", "build/licences.json", "sbom/frozen.json"],
+        "fileFilters": ["Containerfile", "build/licences.json", "sbom/frozen.json", "python/renovate-bounds.json"],
         "executionMode": "branch",
         "installTools": { "golang": {}, "python": {}, "uv": {} }
       }
@@ -119,7 +120,7 @@
       "matchFileNames": ["Containerfile"],
       "postUpgradeTasks": {
         "commands": ["go run ./cmd/divbast-pins"],
-        "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock", "ty.toml", "build/licences.json", "sbom/frozen.json"],
+        "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock", "ty.toml", "build/licences.json", "sbom/frozen.json", "python/renovate-bounds.json"],
         "executionMode": "branch",
         "installTools": { "golang": {}, "python": {}, "uv": {} }
       }
@@ -133,7 +134,7 @@
       "commitMessagePrefix": "build:",
       "postUpgradeTasks": {
         "commands": ["go run ./cmd/divbast-pins"],
-        "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock", "build/licences.json", "sbom/frozen.json"],
+        "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock", "build/licences.json", "sbom/frozen.json", "python/renovate-bounds.json"],
         "executionMode": "branch",
         "installTools": { "golang": {}, "python": {}, "uv": {} }
       }
