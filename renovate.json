@@ -100,7 +100,7 @@
       "automerge": true,
       "postUpgradeTasks": {
         "commands": ["go run ./cmd/divbast-pins"],
-        "fileFilters": ["Containerfile"],
+        "fileFilters": ["Containerfile", "build/licences.json", "sbom/frozen.json"],
         "executionMode": "branch",
         "installTools": { "golang": {}, "python": {}, "uv": {} }
       }

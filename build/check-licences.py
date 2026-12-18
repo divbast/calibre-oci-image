@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: BSD-2-Clause
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 """Check the image's licences label against what the image ships, before the image takes it.
@@ -220,10 +220,14 @@ class Check:
             seen.add(name)
             expression = meta.get("License-Expression")
             entry = table.get(name)
-            if expression and entry:
+            if expression and entry and terms(expression) != terms(entry["spdx"]):
+                # divbast-pins reads a source release's PKG-INFO, which may
+                # declare none where the wheel built from it does: the entry
+                # then stands, as long as it says the same
                 self.errors.append(
-                    f"ERROR: {name} now declares License-Expression: {expression}: "
-                    "take its entry out of build/licences.json, as go run ./cmd/divbast-pins does"
+                    f"ERROR: {name} now declares License-Expression: {expression}, which its entry in "
+                    "build/licences.json does not say: take the entry out, as go run ./cmd/divbast-pins does "
+                    "once the package's metadata declares it, or set its spdx to that expression"
                 )
             elif expression:
                 self.add(expression, f"{name}'s License-Expression")
