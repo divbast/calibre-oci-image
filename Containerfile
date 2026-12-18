@@ -37,6 +37,23 @@ ARG KEPUBIFY_COMMIT=a6f2d71fdad309384e7df31c043bf7ec3a859e82
 # signature by Docker before anything is built, as it does every stage's
 # image below.
 ARG RUNTIME_IMAGE=dhi.io/python:3.15.3-debian13@sha256:a16afd4de484fae29fbe9aa4f36631fcde437375cc893d29d9d6276a011634fe
+# The licences of everything the image ships beyond its base: this
+# repository's, Calibre's and the libraries and Python packages its bundle
+# carries, Calibre-Web's, each Python package's, Ghostscript's,
+# ImageMagick's, kepubify's and its Go modules', unrar's, and every
+# licence the copyright file of each DHI package the image adds names,
+# with a LicenseRef- where SPDX has no name for one. The libcheck stage's
+# check-licences.py reads them from the tree the image takes and its two
+# SBOMs, by build/licences.json for what declares no SPDX expression, and
+# fails the build, naming the expression to set here, unless this is
+# exactly them. go run ./cmd/divbast-pins writes it, in every pull request
+# that moves Calibre or a Python package, from each package's metadata,
+# and the table, whose other list holds the terms of what the tool cannot
+# read before the build: the DHI packages, the bundle's libraries and the
+# tools. Which file carries which licence is in each package's dist-info,
+# in the bundle's SBOM, in /usr/share/doc/<package>/copyright, and in
+# /usr/local/share/doc for the tools.
+ARG LICENSES="GPL-3.0-only AND 0BSD AND AFL-2.1 AND AGPL-3.0-or-later AND any-OSI AND Apache-2.0 AND Beerware AND Bitstream-Vera AND blessing AND BSD-1-Clause AND BSD-2-Clause AND BSD-3-Clause AND BSD-3-Clause-Attribution AND BSD-4-Clause AND BSD-4-Clause-UC AND BSL-1.0 AND bzip2-1.0.6 AND CC0-1.0 AND CNRI-Python AND FSFAP AND FSFUL AND FSFULLR AND FTL AND GFDL-1.1-or-later AND GFDL-1.3-no-invariants-or-later AND GPL-1.0-or-later AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND HPND AND HPND-sell-variant AND IJG AND ImageMagick AND Inner-Net-2.0 AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND LGPL-3.0-or-later AND Libpng AND libpng-2.0 AND libtiff AND LicenseRef-BSD-2-Clause-alike AND LicenseRef-BSD-2-Clause-regents AND LicenseRef-BSD-2-clause-verbatim AND LicenseRef-BSD-2.2-clause AND LicenseRef-BSD-3-clause-author AND LicenseRef-BSD-3-clause-Carnegie AND LicenseRef-BSD-3-clause-JANET AND LicenseRef-BSD-3-clause-PADL AND LicenseRef-BSD-3-clause-variant AND LicenseRef-BSD-5-clause-Peter-Wemm AND LicenseRef-BSD-BY-LC-NE AND LicenseRef-BSD-like-Spencer AND LicenseRef-BSD-like-with-advertising-clause AND LicenseRef-BSLA AND LicenseRef-Carnegie AND LicenseRef-CORE-MATH AND LicenseRef-DEC AND LicenseRef-Expat-ISC AND LicenseRef-Expat-UNM AND LicenseRef-F5 AND LicenseRef-flite AND LicenseRef-flite-manual AND LicenseRef-flite-rateconv AND LicenseRef-g10-permissive AND LicenseRef-GPL-2.0-or-later-with-link-exception AND LicenseRef-IBM AND LicenseRef-IBM-as-is AND LicenseRef-JCG AND LicenseRef-Khronos AND LicenseRef-LGPL-2.1-or-later-with-link-exception AND LicenseRef-libpulse-other AND LicenseRef-LIBTIFF-GLARSON AND LicenseRef-LIBTIFF-PIXAR AND LicenseRef-MIT-Export AND LicenseRef-MIT-like-Lord AND LicenseRef-MIT-Old-Style-with-legal-disclaimer-2 AND LicenseRef-MIT-OpenVision AND LicenseRef-MIT-SMC AND LicenseRef-MIT-XC AND LicenseRef-MLAA AND LicenseRef-NeoSoft-permissive AND LicenseRef-OCB-1 AND LicenseRef-OpenGroup-MIT AND LicenseRef-PCRE AND LicenseRef-Public-Domain AND LicenseRef-Python AND LicenseRef-RFC-special AND LicenseRef-rfc3533-license AND LicenseRef-rfc5334-license AND LicenseRef-solar-public-domain AND LicenseRef-sun AND LicenseRef-Tcl-BSDish AND LicenseRef-UMich AND LicenseRef-Univ-Coimbra AND LicenseRef-UnRAR AND Linux-man-pages-copyleft AND MIT AND MIT-0 AND MIT-CMU AND MIT-Modern-Variant AND MPL-2.0 AND NTP AND OFL-1.1 AND OLDAP-2.8 AND PSF-2.0 AND python-ldap AND RSA-MD AND SGI-B-2.0 AND Spencer-86 AND SunPro AND TU-Berlin-2.0 AND Unicode-3.0 AND Unicode-DFS-2016 AND Unlicense AND X11 AND X11-distribute-modifications-variant AND Zlib AND ZPL-2.1 AND (0BSD OR CC0-1.0) AND (AFL-2.1 OR GPL-2.0-or-later) AND (Apache-2.0 OR BSD-2-Clause) AND (Apache-2.0 OR BSD-3-Clause OR libpng-2.0) AND (Apache-2.0 OR BSD-3-Clause) AND (Apache-2.0 OR MIT) AND (Apache-2.0 WITH LLVM-exception) AND (BSD-2-Clause OR GPL-2.0-only) AND (BSD-2-Clause OR GPL-2.0-or-later) AND (BSD-3-Clause OR GPL-1.0-or-later) AND (BSD-3-Clause OR GPL-2.0-only) AND (BSD-3-Clause OR GPL-2.0-or-later) AND (BSD-3-Clause OR LGPL-2.1-or-later) AND (BSD-3-Clause OR LGPL-3.0-only) AND (BSD-3-Clause OR ZPL-2.1) AND (BSD-3-Clause WITH PCRE2-exception) AND (GPL-2.0-only OR GPL-3.0-only) AND (GPL-2.0-only OR MIT) AND (GPL-2.0-only WITH Linux-syscall-note) AND (GPL-2.0-or-later OR LGPL-2.1-or-later OR MPL-1.1) AND (GPL-2.0-or-later OR LGPL-2.1-or-later OR MPL-2.0) AND (GPL-2.0-or-later OR LGPL-2.1-or-later) AND (GPL-2.0-or-later OR LGPL-3.0-or-later) AND (GPL-2.0-or-later OR LicenseRef-BSD-like-with-advertising-clause) AND (GPL-2.0-or-later WITH Autoconf-exception-2.0) AND (GPL-2.0-or-later WITH Libtool-exception) AND (GPL-3.0-or-later WITH Autoconf-exception-3.0) AND (GPL-3.0-or-later WITH Bison-exception-2.2) AND (GPL-3.0-or-later WITH Libtool-exception)"
 
 FROM ${RUNTIME_IMAGE} AS runtime
 
@@ -518,7 +535,9 @@ RUN --network=none CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local \
 # and never blocks on, since DHI's updates never reach them; and the tools
 # built here, with the jbig2dec inside Ghostscript. unrar, which the
 # carrier below describes in its own records, comes as the carrier wrote
-# it, with only where it sits in this image added.
+# it, with only where it sits in this image added. Each frozen package's
+# licence is sbom/frozen.json's, which go run ./cmd/divbast-pins writes
+# from the package's metadata.
 FROM toolchain AS sbom
 ARG IMAGEMAGICK_VERSION
 ARG GHOSTSCRIPT_VERSION
@@ -526,13 +545,14 @@ ARG KEPUBIFY_VERSION
 COPY --from=calibre /sources.json /pyproject.toml /tmp/
 COPY --from=ghcr.io/divbast/unrar:latest@sha256:fadef89780c291cc58fe330182274d57fbf5cb880992211ff8f8f3e46dc798a9 /records/sbom.cdx.json /tmp/unrar.cdx.json
 COPY --from=ghostscript /out/jbig2dec.version /tmp/jbig2dec.version
-COPY sbom/sboms.py /tmp/sboms.py
+COPY sbom/sboms.py sbom/frozen.json /tmp/
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN read -r jbig2dec </tmp/jbig2dec.version \
     && install -d /out \
     && python3 -I /tmp/sboms.py \
         --sources /tmp/sources.json \
         --pyproject /tmp/pyproject.toml \
+        --frozen /tmp/frozen.json \
         --unrar-sbom /tmp/unrar.cdx.json \
         --imagemagick "${IMAGEMAGICK_VERSION}" \
         --ghostscript "${GHOSTSCRIPT_VERSION}" \
@@ -594,10 +614,13 @@ RUN CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local \
 # and writing a PDF are refused. Calibre's launchers need /proc, which a
 # build cannot mount there, so Calibre first runs in the image's tests.
 # The image takes the packages from this stage, so none ships unless the
-# check passed.
+# check passed. Last, check-licences.py, by the toolchain's Python, holds
+# LICENSES to what the tree and the SBOMs declare, as the comment above it
+# says.
 FROM runtimelibs AS libcheck
 ARG GHOSTSCRIPT_VERSION
 ARG IMAGEMAGICK_VERSION
+ARG LICENSES
 COPY --from=runtime / /check/
 COPY --from=calibre /opt/calibre /check/opt/calibre
 COPY --from=deps /app /check/app
@@ -605,6 +628,8 @@ COPY --from=ghostscript /opt/ghostscript /check/opt/ghostscript
 COPY --from=imagemagick /opt/imagemagick /check/opt/imagemagick
 COPY --from=ghcr.io/divbast/unrar:latest@sha256:fadef89780c291cc58fe330182274d57fbf5cb880992211ff8f8f3e46dc798a9 --chmod=0755 /unrar /check/usr/local/bin/unrar
 COPY imagemagick/check_policy.py /check/tmp/check_policy.py
+COPY build/check-licences.py build/licences.json /tmp/licences/
+COPY --from=sbom /out/calibre-bundle.cdx.json /out/tools.cdx.json /tmp/licences/
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN while read -r f; do \
         if [[ -e "/check/${f}" || -L "/check/${f}" ]]; then \
@@ -680,10 +705,15 @@ RUN while read -r f; do \
     chroot /check /opt/ghostscript/bin/gs -q -dSAFER -dBATCH -dNOPAUSE -sDEVICE=pdfwrite -sOutputFile=/tmp/page.pdf \
         -c '100 100 moveto 200 200 lineto stroke showpage'; \
     MAGICK_HOME=/opt/imagemagick chroot /check /app/venv/bin/python -I /tmp/check_policy.py /tmp/page.pdf; \
-    rm -rf /check /tmp/elf /tmp/list /tmp/missing /tmp/loaded
+    sites=(/check/app/venv/lib/python3*/site-packages); \
+    python3 -I /tmp/licences/check-licences.py --table /tmp/licences/licences.json --site "${sites[0]}" \
+        --added /out/var/lib/dpkg/status.d --root /check \
+        --sbom /tmp/licences/calibre-bundle.cdx.json --sbom /tmp/licences/tools.cdx.json --expect "${LICENSES}"; \
+    rm -rf /check /tmp/elf /tmp/list /tmp/missing /tmp/loaded /tmp/licences
 
 FROM runtime
 ARG CALIBRE_VERSION
+ARG LICENSES
 
 # Root-owned, and never written: the apps write to /config, /books and
 # /tmp alone. The runtime's extra packages come from the stage that
@@ -740,21 +770,13 @@ ENV LC_ALL=C.UTF-8 \
     MAGICK_HOME=/opt/imagemagick \
     QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu --disable-namespace-sandbox --disable-dev-shm-usage"
 
-# The licences of everything the image ships beyond its base: this
-# repository's, Calibre's and the libraries and Python packages its bundle
-# carries, Calibre-Web's, each Python package's, Ghostscript's,
-# ImageMagick's, kepubify's and its Go modules', unrar's, and every
-# licence the copyright file of each DHI package the image adds names,
-# with a LicenseRef- where SPDX has no name for one. Which file carries
-# which is in each package's dist-info, in the bundle's SBOM, in
-# /usr/share/doc/<package>/copyright, and in /usr/local/share/doc for the
-# tools. The SBOM labels are what ci's scan reads: it reports the bundle's
+# The SBOM labels are what ci's scan reads: it reports the bundle's
 # findings, and blocks on none of them.
 LABEL org.opencontainers.image.source="https://github.com/divbast/calibre-oci-image" \
     org.opencontainers.image.url="https://github.com/divbast/calibre-oci-image" \
     org.opencontainers.image.title="Calibre and Calibre-Web" \
     org.opencontainers.image.version="${CALIBRE_VERSION}" \
-    org.opencontainers.image.licenses="GPL-3.0-only AND 0BSD AND AFL-2.1 AND AGPL-3.0-or-later AND any-OSI AND Apache-2.0 AND Beerware AND Bitstream-Vera AND blessing AND BSD-1-Clause AND BSD-2-Clause AND BSD-3-Clause AND BSD-3-Clause-Attribution AND BSD-4-Clause AND BSD-4-Clause-UC AND BSL-1.0 AND bzip2-1.0.6 AND CC0-1.0 AND CNRI-Python AND FSFAP AND FSFUL AND FSFULLR AND FTL AND GFDL-1.1-or-later AND GFDL-1.3-no-invariants-or-later AND GPL-1.0-or-later AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND HPND AND HPND-sell-variant AND IJG AND ImageMagick AND Inner-Net-2.0 AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND LGPL-3.0-or-later AND Libpng AND libpng-2.0 AND libtiff AND LicenseRef-BSD-2-Clause-alike AND LicenseRef-BSD-2-Clause-regents AND LicenseRef-BSD-2-clause-verbatim AND LicenseRef-BSD-2.2-clause AND LicenseRef-BSD-3-clause-author AND LicenseRef-BSD-3-clause-Carnegie AND LicenseRef-BSD-3-clause-JANET AND LicenseRef-BSD-3-clause-PADL AND LicenseRef-BSD-3-clause-variant AND LicenseRef-BSD-5-clause-Peter-Wemm AND LicenseRef-BSD-BY-LC-NE AND LicenseRef-BSD-like-Spencer AND LicenseRef-BSD-like-with-advertising-clause AND LicenseRef-BSLA AND LicenseRef-Carnegie AND LicenseRef-CORE-MATH AND LicenseRef-DEC AND LicenseRef-Expat-ISC AND LicenseRef-Expat-UNM AND LicenseRef-F5 AND LicenseRef-flite AND LicenseRef-flite-manual AND LicenseRef-g10-permissive AND LicenseRef-GPL-2.0-or-later-with-link-exception AND LicenseRef-IBM AND LicenseRef-IBM-as-is AND LicenseRef-JCG AND LicenseRef-Khronos AND LicenseRef-LGPL-2.1-or-later-with-link-exception AND LicenseRef-libpulse-other AND LicenseRef-LIBTIFF-GLARSON AND LicenseRef-LIBTIFF-PIXAR AND LicenseRef-MIT-Export AND LicenseRef-MIT-like-Lord AND LicenseRef-MIT-Old-Style-with-legal-disclaimer-2 AND LicenseRef-MIT-OpenVision AND LicenseRef-MIT-SMC AND LicenseRef-MIT-XC AND LicenseRef-MLAA AND LicenseRef-NeoSoft-permissive AND LicenseRef-OCB-1 AND LicenseRef-OpenGroup-MIT AND LicenseRef-PCRE AND LicenseRef-Public-Domain AND LicenseRef-Python AND LicenseRef-RFC-special AND LicenseRef-rfc3533-license AND LicenseRef-rfc5334-license AND LicenseRef-solar-public-domain AND LicenseRef-sun AND LicenseRef-Tcl-BSDish AND LicenseRef-UMich AND LicenseRef-Univ-Coimbra AND LicenseRef-UnRAR AND Linux-man-pages-copyleft AND MIT AND MIT-0 AND MIT-CMU AND MIT-Modern-Variant AND MPL-2.0 AND NTP AND OFL-1.1 AND OLDAP-2.8 AND PSF-2.0 AND python-ldap AND RSA-MD AND SGI-B-2.0 AND SunPro AND TU-Berlin-2.0 AND Unicode-3.0 AND Unicode-DFS-2016 AND Unlicense AND X11 AND X11-distribute-modifications-variant AND Zlib AND ZPL-2.1 AND (0BSD OR CC0-1.0) AND (AFL-2.1 OR GPL-2.0-or-later) AND (Apache-2.0 OR BSD-2-Clause) AND (Apache-2.0 OR BSD-3-Clause OR libpng-2.0) AND (Apache-2.0 OR BSD-3-Clause) AND (Apache-2.0 OR MIT) AND (Apache-2.0 WITH LLVM-exception) AND (BSD-2-Clause OR GPL-2.0-only) AND (BSD-2-Clause OR GPL-2.0-or-later) AND (BSD-3-Clause OR GPL-2.0-only) AND (BSD-3-Clause OR GPL-2.0-or-later) AND (BSD-3-Clause OR LGPL-2.1-or-later) AND (BSD-3-Clause OR ZPL-2.1) AND (BSD-3-Clause WITH PCRE2-exception) AND (GPL-2.0-only OR GPL-3.0-only) AND (GPL-2.0-only OR MIT) AND (GPL-2.0-only WITH Linux-syscall-note) AND (GPL-2.0-or-later OR LGPL-2.1-or-later OR MPL-1.1) AND (GPL-2.0-or-later OR LGPL-2.1-or-later OR MPL-2.0) AND (GPL-2.0-or-later OR LGPL-2.1-or-later) AND (GPL-2.0-or-later OR LGPL-3.0-or-later) AND (GPL-2.0-or-later OR LicenseRef-BSD-like-with-advertising-clause) AND (GPL-2.0-or-later WITH Autoconf-exception-2.0) AND (GPL-2.0-or-later WITH Libtool-exception) AND (GPL-3.0-or-later WITH Autoconf-exception-3.0) AND (GPL-3.0-or-later WITH Bison-exception-2.2) AND (GPL-3.0-or-later WITH Libtool-exception)" \
+    org.opencontainers.image.licenses="${LICENSES}" \
     io.github.divbast.scan.sboms="/usr/local/share/divbast/calibre-bundle.cdx.json,/usr/local/share/divbast/tools.cdx.json" \
     io.github.divbast.scan.sboms.advisory="/usr/local/share/divbast/calibre-bundle.cdx.json"
 

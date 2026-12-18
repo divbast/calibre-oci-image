@@ -515,9 +515,22 @@ or read in upstream's source where the line says so:
 - **The licences label names everything the image ships beyond the
   base**: this repository's, Calibre's and its bundle's, Calibre-Web's and
   each Python package's, the four tools', and every licence in the
-  copyright file of each DHI package added. The bundle's and the Python
-  packages' licences are tables in `sbom/sboms.py`, written from
-  upstream, since `sources.json` carries none
+  copyright file of each DHI package added. It is `LICENSES`, which
+  `divbast-pins` writes, and `libcheck`'s `build/check-licences.py` fails
+  the build unless the tree and the two SBOMs declare exactly its terms.
+  Each Python package's, the venv's and the frozen ones', is its
+  `License-Expression`; `build/licences.json` reads only those that
+  declare none, each held to the metadata it was read from, so new
+  metadata fails until a person reads it again, and an entry the package
+  no longer needs is taken out by the tool. The table also holds the
+  repository's own terms, the Debian licence names as SPDX writes them,
+  each copyright file that is not machine-readable by its sha256, and
+  `other`, the terms of what the tool cannot read before the build: the
+  DHI packages, the bundle's libraries and the tools; the build prints
+  the list to set when it is not exactly those. The bundle's libraries'
+  licences are a table in `sbom/sboms.py`, since `sources.json` carries
+  none; the frozen packages' are `sbom/frozen.json`, which `divbast-pins`
+  writes
 
 ## Python dependencies
 
@@ -534,7 +547,12 @@ or read in upstream's source where the line says so:
   `sys_platform == 'never'`, so uv never resolves it. It fills in each
   checksum ARG that is empty (Calibre's two, Calibre-Web's and
   Ghostscript's), writes `IMAGE_PAIR`, and sets `ty.toml`'s
-  `python-version`. It writes every file or none: a download, a fetch or
+  `python-version`. With the venv's packages and those Calibre freezes,
+  from the `pyproject.toml` at its tag, it reads each one's core metadata
+  (a source release's `PKG-INFO` where the image builds it, else the
+  wheel's, which PyPI serves beside it) and writes `LICENSES`,
+  `build/licences.json` and `sbom/frozen.json`, as the build's rules
+  above say. It writes every file or none: a download, a fetch or
   uv that fails leaves each as it was. `just lint` runs it with `-check`,
   which prints a diff of each stale file, and runs `uv lock --check
   --offline`. It needs the network, and uv and Python from `mise.toml`,
@@ -625,8 +643,8 @@ Calibre-Web's own. A PR that moves Calibre, Calibre-Web, Ghostscript,
 the DHI Python or a package of `uv.lock`, lock file maintenance
 included, runs `go run ./cmd/divbast-pins` as a post-upgrade task,
 with uv installed for it, which ci's `RENOVATE_ALLOWED_COMMANDS` allows,
-so the project, the lock, the build group, the checksums and
-`IMAGE_PAIR` move with it.
+so the project, the lock, the build group, the checksums,
+`IMAGE_PAIR` and the licences move with it.
 A new Calibre-Web whose requirements no versions meet fails that task,
 with uv's message.
 
@@ -653,13 +671,14 @@ with uv's message.
 - `just acceptance`, `just test`: the suite, under `ENGINE`, through
   `divbast-testcount`
 - `just lint`: every lint gate, with `python-lint`: ruff and ty over the
-  Python in `firstrun/`, `sbom/`, `imagemagick/` and the import test,
-  then `divbast-pins -check`. Needs Docker, logged in to dhi.io, for
+  Python in `firstrun/`, `sbom/`, `build/`, `imagemagick/` and the import
+  test, then `divbast-pins -check`. Needs Docker, logged in to dhi.io, for
   `docker build --check`, and the network
 - `just archive`, `just scan`: the image as an OCI archive, then
   `divbast-scan` over it and the published `:latest`
 - `go run ./cmd/divbast-pins`: `pyproject.toml` and `uv.lock` from
-  `python/sources.toml`, the empty checksums, and `IMAGE_PAIR`
+  `python/sources.toml`, the empty checksums, `IMAGE_PAIR`, `LICENSES`,
+  `build/licences.json` and `sbom/frozen.json`
 - `go -C .ci run ./cmd/divbast-apt-lock -C ..`, with `DHI_USERNAME` and
   `DHI_TOKEN` set and Docker running: `apt.lock.json` from `apt.toml`
 - `just ci`: every gate, locally. Run this before committing
@@ -678,8 +697,8 @@ with uv's message.
   command imports nothing but the standard library. The two first-start
   helpers are Python, run by Calibre's and Calibre-Web's own
   interpreters, under ruff and ty, as are the build's: `sbom/sboms.py`,
-  `imagemagick/check_policy.py` and `python/pip_check.py`, which
-  `python/pipcheck_test.go` tests
+  `build/check-licences.py`, `imagemagick/check_policy.py` and
+  `python/pip_check.py`, which `python/pipcheck_test.go` tests
 - A test that has never failed proves nothing: when adding one, break what
   it guards and watch it fail
 - REUSE-compliant SPDX headers on every file. This repository is
