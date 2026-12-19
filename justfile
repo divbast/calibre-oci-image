@@ -69,13 +69,15 @@ lint:
 # import test's script, formatted as ruff format leaves them, under every ruff
 # rule but the few ruff.toml lifts, and type-checked by ty, with no cache
 # written to the checkout; then the uv project, whose pyproject.toml must
-# be what python/sources.toml gives, as divbast-pins -check finds it
-# against Calibre-Web's requirements files, whose uv.lock uv must find
-# current, offline, and whose Containerfile checksums must be what their
-# downloads serve, and whose licences what the packages declare
+# be what python/sources.toml gives, as divbast/ci's divbast-pins -check,
+# which ci-tools builds, finds it against Calibre-Web's requirements
+# files, whose uv.lock uv must find current, offline, and whose
+# Containerfile checksums must be what their downloads serve, and whose
+# licences what the packages declare
 python-lint:
     ruff format --no-cache --check . && ruff check --no-cache . && ty check .
-    go run ./cmd/divbast-pins -check
+    {{ just_executable() }} ci-tools
+    '{{ ci_dir }}/bin/divbast-pins' -C . -check
 
 # Every gate. Run before committing
 ci:

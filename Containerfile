@@ -3,19 +3,20 @@
 
 # Calibre's version, which tags the image: app-publish.yml reads it from
 # this line, by the name build.yml gives as version-arg. The two checksums
-# are of the bundles for x86-64 and for ARM, which download.calibre-ebook.com
-# serves. Renovate's update of the version empties them, and go run
-# ./cmd/divbast-pins fills them in, so they are empty only while an update
-# waits for it.
+# are the sha512s of the bundles for x86-64 and for ARM, which
+# download.calibre-ebook.com serves, as Calibre publishes them beside each
+# bundle's signature. Renovate's update of the version empties them, and
+# divbast/ci's divbast-pins fills them in from those published files, so
+# they are empty only while an update waits for it.
 ARG CALIBRE_VERSION=9.20.0
-ARG CALIBRE_SHA256_X86_64=7627722d7357a35fa5bf5524ea5f9ae2f11a08b46a9ec58d3120aa6412fa700e
-ARG CALIBRE_SHA256_ARM64=6c4edc6946a2582281a8759e40b156ae22cf53de357acfc5d8c989205a98661b
+ARG CALIBRE_SHA512_X86_64=
+ARG CALIBRE_SHA512_ARM64=
 # Calibre-Web is built from its master branch, by a full
 # commit, and the checksum of the archive GitHub makes from it
 ARG CALIBRE_WEB_COMMIT=c9b2e581bca0dc0825241fdfc46221fd941d9d35
 ARG CALIBRE_WEB_SHA256=3a67ea0672e9d518ba9d44339cb452e1d9ae5670e9d9c950d3a7d1242224ab0f
 # The tag that names both apps, <Calibre version>-cw.<first 7 of the
-# Calibre-Web commit>, written by go run ./cmd/divbast-pins, which -check
+# Calibre-Web commit>, written by divbast/ci's divbast-pins, which -check
 # holds to them
 ARG IMAGE_PAIR=9.20.0-cw.c9b2e58
 # ImageMagick, built from the commit its annotated tag names
@@ -46,7 +47,7 @@ ARG RUNTIME_IMAGE=dhi.io/python:3.15.3-debian13@sha256:cc989e300600ba9c13b0f218b
 # check-licences.py reads them from the tree the image takes and its two
 # SBOMs, by build/licences.json for what declares no SPDX expression, and
 # fails the build, naming the expression to set here, unless this is
-# exactly them. go run ./cmd/divbast-pins writes it, in every pull request
+# exactly them. divbast/ci's divbast-pins writes it, in every pull request
 # that moves Calibre or a Python package, from each package's metadata,
 # and the table, whose other list holds the terms of what the tool cannot
 # read before the build: the DHI packages, the bundle's libraries and the
@@ -194,8 +195,8 @@ RUN apt-locked download runtimelibs /tmp/debs; \
 FROM toolchain AS calibre
 ARG TARGETARCH
 ARG CALIBRE_VERSION
-ARG CALIBRE_SHA256_X86_64
-ARG CALIBRE_SHA256_ARM64
+ARG CALIBRE_SHA512_X86_64
+ARG CALIBRE_SHA512_ARM64
 COPY keys/calibre-release.asc /tmp/calibre-release.asc
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN retry() { \
@@ -204,8 +205,8 @@ RUN retry() { \
     }; \
     key=3CE1780F78DD88DF45194FD706BC317B515ACE7C; \
     case "${TARGETARCH}" in \
-        amd64) arch=x86_64 sum=${CALIBRE_SHA256_X86_64} ;; \
-        arm64) arch=arm64 sum=${CALIBRE_SHA256_ARM64} ;; \
+        amd64) arch=x86_64 sum=${CALIBRE_SHA512_X86_64} ;; \
+        arm64) arch=arm64 sum=${CALIBRE_SHA512_ARM64} ;; \
         *) echo "ERROR: Calibre publishes no bundle for ${TARGETARCH}" >&2; exit 1 ;; \
     esac; \
     export GNUPGHOME=/tmp/gnupg; \
@@ -220,7 +221,7 @@ RUN retry() { \
     gpg --batch --dearmor -o /tmp/calibre-release.gpg /tmp/calibre-release.asc; \
     file=calibre-${CALIBRE_VERSION}-${arch}.txz; \
     retry curl -fsSL --proto '=https' --tlsv1.2 -o "/tmp/${file}" "https://download.calibre-ebook.com/${CALIBRE_VERSION}/${file}"; \
-    echo "${sum}  /tmp/${file}" | sha256sum -c --quiet -; \
+    echo "${sum}  /tmp/${file}" | sha512sum -c --quiet -; \
     retry curl -fsSL --proto '=https' --tlsv1.2 -o "/tmp/${file}.sig" "https://calibre-ebook.com/signatures/${file}.sig"; \
     if ! gpgv --status-fd 1 --keyring /tmp/calibre-release.gpg "/tmp/${file}.sig" "/tmp/${file}" >/tmp/gpgv \
         || ! grep -Eq "^\[GNUPG:\] VALIDSIG ([^ ]+ ){9}${key}\$" /tmp/gpgv; then \
@@ -536,7 +537,7 @@ RUN --network=none CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local \
 # built here, with the jbig2dec inside Ghostscript. unrar, which the
 # carrier below describes in its own records, comes as the carrier wrote
 # it, with only where it sits in this image added. Each frozen package's
-# licence is sbom/frozen.json's, which go run ./cmd/divbast-pins writes
+# licence is sbom/frozen.json's, which divbast/ci's divbast-pins writes
 # from the package's metadata.
 FROM toolchain AS sbom
 ARG IMAGEMAGICK_VERSION
@@ -614,9 +615,10 @@ RUN CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local \
 # and writing a PDF are refused. Calibre's launchers need /proc, which a
 # build cannot mount there, so Calibre first runs in the image's tests.
 # The image takes the packages from this stage, so none ships unless the
-# check passed. Last, check-licences.py, by the toolchain's Python, holds
-# LICENSES to what the tree and the SBOMs declare, as the comment above it
-# says.
+# check passed. Last, divbast/ci's check-licences.py, by the toolchain's
+# Python, holds LICENSES to what the tree and the SBOMs declare, as the
+# comment above it says; build/licences_local.py, beside it, reads the
+# bundle's and the tools' SBOMs for it.
 FROM runtimelibs AS libcheck
 ARG GHOSTSCRIPT_VERSION
 ARG IMAGEMAGICK_VERSION
@@ -628,7 +630,10 @@ COPY --from=ghostscript /opt/ghostscript /check/opt/ghostscript
 COPY --from=imagemagick /opt/imagemagick /check/opt/imagemagick
 COPY --from=ghcr.io/divbast/unrar:latest@sha256:1d8e61cbc6c13a5cb4a8e977fc168add367d4d3304a7ecf65a38159c3ae52353 --chmod=0755 /unrar /check/usr/local/bin/unrar
 COPY imagemagick/check_policy.py /check/tmp/check_policy.py
-COPY build/check-licences.py build/licences.json /tmp/licences/
+# divbast-ci is the named build context ci's builds pass, which hadolint cannot know
+# hadolint ignore=DL3022
+COPY --from=divbast-ci share/pins/check-licences.py /tmp/licences/
+COPY build/licences_local.py build/licences.json /tmp/licences/
 COPY --from=sbom /out/calibre-bundle.cdx.json /out/tools.cdx.json /tmp/licences/
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN while read -r f; do \
@@ -708,7 +713,7 @@ RUN while read -r f; do \
     sites=(/check/app/venv/lib/python3*/site-packages); \
     python3 -I /tmp/licences/check-licences.py --table /tmp/licences/licences.json --site "${sites[0]}" \
         --added /out/var/lib/dpkg/status.d --root /check \
-        --sbom /tmp/licences/calibre-bundle.cdx.json --sbom /tmp/licences/tools.cdx.json --expect "${LICENSES}" \
+        --bundle /tmp/licences/calibre-bundle.cdx.json --bundle /tmp/licences/tools.cdx.json --expect "${LICENSES}" \
         --arch "$(dpkg --print-architecture)"; \
     rm -rf /check /tmp/elf /tmp/list /tmp/missing /tmp/loaded /tmp/licences
 

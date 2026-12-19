@@ -978,8 +978,8 @@ queue once every check passes:
   runtimelibs stages, all in one pull request.
 
 A pull request that moves Calibre, Calibre-Web, Ghostscript, the DHI
-Python or a Python package runs `go run ./cmd/divbast-pins` too, which fills in the checksums
-the update emptied, writes `pyproject.toml` again from Calibre-Web's
+Python, a Python package or divbast/ci runs divbast/ci's `divbast-pins`
+too, which fills in the checksums the update emptied, writes `pyproject.toml` again from Calibre-Web's
 requirements at the new commit, has uv lock it into `uv.lock`, and writes
 `IMAGE_PAIR`, so they all move together. A set of requirements that no
 versions meet fails that command, with uv's own message, so its pull
@@ -1017,10 +1017,12 @@ gh variable set CALIBRE_AUTOMERGE --body disabled
 - `just build`, `just acceptance` and `just test` build the image and run
   the acceptance suite, under the engine `ENGINE` names.
 - `just lint` runs every lint gate, ruff and ty over the Python helpers,
-  and `go run ./cmd/divbast-pins -check`, which needs the network. It
+  and divbast/ci's `divbast-pins -check`, which needs the network. It
   needs a running Docker daemon too, logged in to dhi.io, for
   `docker build --check`.
-- `go run ./cmd/divbast-pins` writes `pyproject.toml` from
+- `go run ./cmd/divbast-ci-checkout`, then
+  `go -C .ci run ./cmd/divbast-pins -C ..`, runs divbast/ci's
+  `divbast-pins`, which writes `pyproject.toml` from
   `python/sources.toml` and Calibre-Web's requirements, and has uv lock it
   into `uv.lock`, keeping each version the lock holds that still fits. It
   also sets `ty.toml`'s `python-version` to the Containerfile's Python. It

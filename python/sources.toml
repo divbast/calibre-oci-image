@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-# What the image's Python packages are resolved from. go run
-# ./cmd/divbast-pins writes pyproject.toml from this file and the
+# What the image's Python packages are resolved from. divbast/ci's
+# divbast-pins writes pyproject.toml from this file and the
 # Containerfile's DHI Python, and has uv lock it into uv.lock; just lint
-# fails until both are this file's.
+# fails until both are this file's. After go run ./cmd/divbast-ci-checkout,
+# go -C .ci run ./cmd/divbast-pins -C .. runs it here.
 
 # requirements: Calibre-Web's own requirements files, at the commit the
 # Containerfile builds. Their requirements, normalised, become the
@@ -68,3 +69,43 @@ build = [
     # pybcj and zope-interface name wheel with no version
     "wheel>=0.48.0",
 ]
+
+# checksum: the downloads the image checks by checksum. Calibre publishes
+# the sha512 of each bundle beside its signature, at sums: the command
+# reads that small file and never downloads the bundle, which is checked
+# by signature too. Calibre-Web's archive, GitHub's, made from the commit,
+# and Ghostscript's tarball have no published checksum, so the command
+# hashes the file at url. It fills an empty ARG in, and fails if a set one
+# is no longer what the source gives: moving a version means emptying its
+# checksum ARGs, as each Renovate update does.
+[[checksum]]
+arg = "CALIBRE_SHA512_X86_64"
+url = "https://download.calibre-ebook.com/${CALIBRE_VERSION}/calibre-${CALIBRE_VERSION}-x86_64.txz"
+sums = "https://calibre-ebook.com/signatures/calibre-${CALIBRE_VERSION}-x86_64.txz.sha512"
+
+[[checksum]]
+arg = "CALIBRE_SHA512_ARM64"
+url = "https://download.calibre-ebook.com/${CALIBRE_VERSION}/calibre-${CALIBRE_VERSION}-arm64.txz"
+sums = "https://calibre-ebook.com/signatures/calibre-${CALIBRE_VERSION}-arm64.txz.sha512"
+
+[[checksum]]
+arg = "CALIBRE_WEB_SHA256"
+url = "https://github.com/janeczku/calibre-web/archive/${CALIBRE_WEB_COMMIT}.tar.gz"
+
+[[checksum]]
+arg = "GHOSTSCRIPT_SHA256"
+url = "https://github.com/ArtifexSoftware/ghostpdl-downloads/releases/download/gs${GHOSTSCRIPT_TAG}/ghostscript-${GHOSTSCRIPT_VERSION}.tar.xz"
+
+# image_pair: the command writes ARG IMAGE_PAIR as Calibre's version, -cw.
+# and the first seven characters of Calibre-Web's commit, 9.20.0-cw.c9b2e58
+[image_pair]
+version = "CALIBRE_VERSION"
+commit = "CALIBRE_WEB_COMMIT"
+join = "-cw."
+
+# licences: the pyproject.toml at Calibre's tag, whose dependencies, each
+# name == version, are the Python packages Calibre's bundle freezes. Their
+# licences join the label, and go to sbom/frozen.json, which sbom/sboms.py
+# reads.
+[licences]
+frozen = "https://raw.githubusercontent.com/kovidgoyal/calibre/v${CALIBRE_VERSION}/pyproject.toml"

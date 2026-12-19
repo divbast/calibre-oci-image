@@ -267,8 +267,8 @@ def frozen(pyproject: dict[str, object], licences: object) -> list[dict[str, obj
         licence = licences.get(key)
         if not isinstance(licence, str):
             msg = (
-                f"pyproject.toml lists {name}, which sbom/frozen.json does not name: run go run ./cmd/divbast-pins, "
-                "and add what its notes ask for to build/licences.json"
+                f"pyproject.toml lists {name}, which sbom/frozen.json does not name: run "
+                "go -C .ci run ./cmd/divbast-pins -C .., and add what its notes ask for to build/licences.json"
             )
             raise SBOMError(msg)
         # Named as PyPI normalises the name, as grype compares it

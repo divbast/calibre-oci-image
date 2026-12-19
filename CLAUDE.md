@@ -406,8 +406,9 @@ or read in upstream's source where the line says so:
 - **Calibre's bundle must be signed by `keys/calibre-release.asc`**, the
   release key, fingerprint `3CE1780F78DD88DF45194FD706BC317B515ACE7C`,
   which must be the one primary key in the file. The bundle is held to
-  `CALIBRE_SHA256_X86_64` or `CALIBRE_SHA256_ARM64` by curl and
-  `sha256sum`: an `ADD` cannot choose its checksum by `TARGETARCH`, and
+  `CALIBRE_SHA512_X86_64` or `CALIBRE_SHA512_ARM64`, the sha512s
+  Calibre publishes beside each bundle's signature, by curl and
+  `sha512sum`: an `ADD` cannot choose its checksum by `TARGETARCH`, and
   `divbast-verify-images` refuses `FROM calibre-${TARGETARCH}`. Then
   `gpgv` must report `VALIDSIG` for that fingerprint. The tag
   `v<version>` must be signed by the same key (`git verify-tag`), and
@@ -502,7 +503,7 @@ or read in upstream's source where the line says so:
   `io.github.divbast.scan.sboms.advisory`. grype matches a Go component
   only when it is named by its module path, so kepubify's is
 - **Every ARG group stays adjacent and in order**: `CALIBRE_VERSION`,
-  `CALIBRE_SHA256_X86_64`, `CALIBRE_SHA256_ARM64`; `CALIBRE_WEB_COMMIT`,
+  `CALIBRE_SHA512_X86_64`, `CALIBRE_SHA512_ARM64`; `CALIBRE_WEB_COMMIT`,
   `CALIBRE_WEB_SHA256`; `IMAGEMAGICK_VERSION`, `IMAGEMAGICK_COMMIT`;
   `GHOSTSCRIPT_VERSION`, `GHOSTSCRIPT_TAG`, `GHOSTSCRIPT_SHA256`;
   `KEPUBIFY_VERSION`, `KEPUBIFY_COMMIT`.
@@ -516,9 +517,12 @@ or read in upstream's source where the line says so:
   base**: this repository's, Calibre's and its bundle's, Calibre-Web's and
   each Python package's, the four tools', and every licence in the
   copyright file of each DHI package added. It is `LICENSES`, which
-  `divbast-pins` writes, and `libcheck`'s `build/check-licences.py` fails
-  the build unless the tree and the two SBOMs declare exactly its terms.
-  Each Python package's, the venv's and the frozen ones', is its
+  `divbast-pins` writes, and `libcheck`'s run of divbast/ci's
+  `check-licences.py`, with `build/licences_local.py` beside it, which
+  reads the two SBOMs, fails the build unless the tree and the two SBOMs
+  declare exactly its terms. In those SBOMs, a component with a PyPI purl
+  is a frozen Python package, whose licence the tool reads; every other
+  one's goes to `other`. Each Python package's, the venv's and the frozen ones', is its
   `License-Expression`; `build/licences.json` reads only those that
   declare none, each held to the metadata it was read from, so new
   metadata fails until a person reads it again, and an entry the package
@@ -526,7 +530,8 @@ or read in upstream's source where the line says so:
   repository's own terms, the Debian licence names as SPDX writes them,
   each copyright file that is not machine-readable by its sha256 (with
   `arch` for a package one architecture alone adds: libdrm-intel1 and
-  libpciaccess0 on amd64), and
+  libpciaccess0 on amd64, which libcheck passes the checker as `--arch`),
+  and
   `other`, the terms of what the tool cannot read before the build: the
   DHI packages, the bundle's libraries and the tools; the build prints
   the list to set when it is not exactly those. The bundle's libraries'
@@ -537,22 +542,28 @@ or read in upstream's source where the line says so:
 ## Python dependencies
 
 - **The image's Python set is a uv project**: `pyproject.toml` and
-  `uv.lock` at the root. **`go run ./cmd/divbast-pins`** writes
-  `pyproject.toml` from `python/sources.toml` and the Containerfile's DHI
-  Python, and has uv lock it, keeping each locked version that still
-  fits: Calibre-Web's `requirements.txt` and `optional-requirements.txt`
-  at `CALIBRE_WEB_COMMIT`, normalised, less `leave_out`'s packages, then
+  `uv.lock` at the root. **divbast/ci's `divbast-pins`**, run with
+  `go run ./cmd/divbast-ci-checkout` and then
+  `go -C .ci run ./cmd/divbast-pins -C ..`, writes `pyproject.toml` from
+  `python/sources.toml` and the Containerfile's DHI Python, and has uv
+  lock it, keeping each locked version that still fits: Calibre-Web's
+  `requirements.txt` and `optional-requirements.txt` at
+  `CALIBRE_WEB_COMMIT`, normalised, less `leave_out`'s packages, then
   `extra`'s, as the dependencies; the dependency group build, below;
   `requires-python` the DHI Python's minor; `[tool.uv] exclude-newer =
   "3 days"`; `environments` CPython on Linux alone; and
   `override-dependencies`, each of `drop`'s packages under the marker
   `sys_platform == 'never'`, so uv never resolves it. It fills in each
-  checksum ARG that is empty (Calibre's two, Calibre-Web's and
-  Ghostscript's), writes `IMAGE_PAIR`, and sets `ty.toml`'s
+  checksum ARG that is empty (Calibre's two, from the sha512 files
+  Calibre publishes, without downloading the bundles; Calibre-Web's and
+  Ghostscript's, from the files themselves; `python/sources.toml`'s
+  `[[checksum]]`), writes
+  `IMAGE_PAIR` (its `[image_pair]`), and sets `ty.toml`'s
   `python-version`. With the venv's packages and those Calibre freezes,
   from the `pyproject.toml` at its tag, it reads each one's core metadata
   (a source release's `PKG-INFO` where the image builds it, else the
-  wheel's, which PyPI serves beside it) and writes `LICENSES`,
+  wheel's, which PyPI serves beside it; the frozen ones from its
+  `[licences] frozen`) and writes `LICENSES`,
   `build/licences.json` and `sbom/frozen.json`, as the build's rules
   above say. From the same metadata's Requires-Dist it writes
   `python/renovate-bounds.json`, which `renovate.json` extends: for each
@@ -570,9 +581,9 @@ or read in upstream's source where the line says so:
 - **A set checksum is never rewritten.** Renovate's update empties it,
   and the tool fills it from what the source serves then; a set one that
   the source no longer matches fails every run, naming both checksums
-- **`python/sources.toml`** is read strictly, with BurntSushi/toml: an
-  unknown key, a missing list, or an `extra`, `leave_out` or `drop` with
-  no reason fails. `leave_out` names PyDrive2 and oauth2client, Google
+- **`python/sources.toml`** is read strictly by divbast/ci's
+  `divbast-pins`: an unknown key, a missing list, or an `extra`,
+  `leave_out` or `drop` with no reason fails. `leave_out` names PyDrive2 and oauth2client, Google
   Drive's; one upstream's lists no longer name fails, so a stale one is
   caught. `drop` names a package another requires that nothing imports:
   nose, which goodreads lists and which cannot import since Python 3.12
@@ -604,7 +615,7 @@ or read in upstream's source where the line says so:
 - **A set uv cannot resolve fails with uv's own message**, and nothing is
   written. A yanked release is uv's to refuse, unless a requirement pins it
 - **A new minor of DHI's Python moves the project**, in the DHI Python
-  PR, which runs `go run ./cmd/divbast-pins` as a post-upgrade task, and
+  PR, which runs divbast-pins as a post-upgrade task, and
   in which mise's `core:python` moves too: `requires-python`, `uv.lock`
   and `ty.toml`'s `python-version` all follow the Containerfile's Python
 
@@ -646,12 +657,15 @@ main, and a PR that fails in the queue is marked red until its next commit:
   `go -C .ci run ./cmd/divbast-apt-lock -C ..`, so `apt.lock.json` moves
   in the same PR. `cmd/divbast-ci-checkout/main.go` is a byte-for-byte
   copy of ci's, under its own BSD-2-Clause licence, which `go-lint`
-  checks.
+  checks;
+- divbast/ci's pins in the workflows. That PR runs divbast-pins too, so
+  the generated files follow a new divbast-pins in the same PR.
 
 Renovate proposes no version past `pyproject.toml`'s ranges, which are
 Calibre-Web's own. A PR that moves Calibre, Calibre-Web, Ghostscript,
 the DHI Python or a package of `uv.lock`, lock file maintenance
-included, runs `go run ./cmd/divbast-pins` as a post-upgrade task,
+included, runs `go run ./cmd/divbast-ci-checkout` and then
+`go -C .ci run ./cmd/divbast-pins -C ..` as post-upgrade tasks,
 with uv installed for it, which ci's `RENOVATE_ALLOWED_COMMANDS` allows,
 so the project, the lock, the build group, the checksums,
 `IMAGE_PAIR` and the licences move with it.
@@ -664,7 +678,8 @@ with uv's message.
   every workflow pins: the reusable workflows, the recipes the justfile
   imports, the Go tools in `.ci/bin/` (`divbast-verify-images`,
   `divbast-scan`, `divbast-testcount` and the rest), the acceptance
-  `harness` and the `contract` suite, and `go/golangci.yml`. Its scan
+  `harness` and the `contract` suite, `divbast-pins`, the licence check
+  `share/pins/check-licences.py`, and `go/golangci.yml`. Its scan
   reads both SBOM labels, and lists the advisory SBOM's findings without
   blocking on them
 - **divbast/renovate-config**, the presets `renovate.json` extends, beside
@@ -682,13 +697,14 @@ with uv's message.
   `divbast-testcount`
 - `just lint`: every lint gate, with `python-lint`: ruff and ty over the
   Python in `firstrun/`, `sbom/`, `build/`, `imagemagick/` and the import
-  test, then `divbast-pins -check`. Needs Docker, logged in to dhi.io, for
+  test, then `just ci-tools` and `.ci/bin/divbast-pins -C . -check`.
+  Needs Docker, logged in to dhi.io, for
   `docker build --check`, and the network
 - `just archive`, `just scan`: the image as an OCI archive, then
   `divbast-scan` over it and the published `:latest`
-- `go run ./cmd/divbast-pins`: `pyproject.toml` and `uv.lock` from
-  `python/sources.toml`, the empty checksums, `IMAGE_PAIR`, `LICENSES`,
-  `build/licences.json` and `sbom/frozen.json`
+- `go -C .ci run ./cmd/divbast-pins -C ..`: `pyproject.toml` and
+  `uv.lock` from `python/sources.toml`, the empty checksums,
+  `IMAGE_PAIR`, `LICENSES`, `build/licences.json` and `sbom/frozen.json`
 - `go -C .ci run ./cmd/divbast-apt-lock -C ..`, with `DHI_USERNAME` and
   `DHI_TOKEN` set and Docker running: `apt.lock.json` from `apt.toml`
 - `just ci`: every gate, locally. Run this before committing
@@ -702,12 +718,11 @@ with uv's message.
   and with both passwords given as `_FILE`s, as test passwords that meet
   Calibre-Web's rules
 - **Go is modern and idiomatic, on the standard library alone**, under
-  ci's `go/golangci.yml`, but for `divbast-pins`' TOML reader,
-  BurntSushi/toml, the one divbast/ci's apt lock uses; the image's own
-  command imports nothing but the standard library. The two first-start
+  ci's `go/golangci.yml`; the image's own command imports nothing but
+  the standard library. The two first-start
   helpers are Python, run by Calibre's and Calibre-Web's own
   interpreters, under ruff and ty, as are the build's: `sbom/sboms.py`,
-  `build/check-licences.py`, `imagemagick/check_policy.py` and
+  `build/licences_local.py`, `imagemagick/check_policy.py` and
   `python/pip_check.py`, which `python/pipcheck_test.go` tests
 - A test that has never failed proves nothing: when adding one, break what
   it guards and watch it fail
