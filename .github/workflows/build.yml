@@ -43,7 +43,7 @@ concurrency:
 jobs:
   check:
     name: check
-    uses: divbast/ci/.github/workflows/app-check.yml@881ac221e63d84997f590a7d0625b115cb0eccfa # v8.0.0
+    uses: divbast/ci/.github/workflows/app-check.yml@12abf674ef5a45c77f2aea4cf0f415cfe813c170 # v8.1.0
     with:
       # The DHI login, without which dhi.io answers nothing: the lint and
       # the build log in with it to read a Containerfile's Docker Hardened
@@ -87,7 +87,7 @@ jobs:
     name: merge-queue
     needs: [required]
     if: always() && github.event_name == 'merge_group' && needs.required.result == 'failure'
-    uses: divbast/ci/.github/workflows/merge-queue.yml@881ac221e63d84997f590a7d0625b115cb0eccfa # v8.0.0
+    uses: divbast/ci/.github/workflows/merge-queue.yml@12abf674ef5a45c77f2aea4cf0f415cfe813c170 # v8.1.0
     permissions:
       statuses: write # set the failing status on the pull request's head commit
       pull-requests: read # read that commit from the pull request number
@@ -99,7 +99,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main'
       && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    uses: divbast/ci/.github/workflows/app-publish.yml@881ac221e63d84997f590a7d0625b115cb0eccfa # v8.0.0
+    uses: divbast/ci/.github/workflows/app-publish.yml@12abf674ef5a45c77f2aea4cf0f415cfe813c170 # v8.1.0
     with:
       image: ghcr.io/divbast/calibre
       version-arg: CALIBRE_VERSION
