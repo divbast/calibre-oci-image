@@ -8,17 +8,17 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "ARG CALIBRE_VERSION and the two ARG CALIBRE_SHA256_ lines beneath it, from Calibre's GitHub releases, which are tagged v9.19.0. The update empties both checksums: go run ./cmd/divbast-pins fills an empty one in, in the same PR, from the bundle download.calibre-ebook.com serves then, and never rewrites a set one. It also rewrites IMAGE_PAIR. The three ARGs must stay adjacent and in this order.",
+      "description": "ARG CALIBRE_VERSION and the two ARG CALIBRE_SHA512_ lines beneath it, from Calibre's GitHub releases, which are tagged v9.19.0. The update empties both checksums: divbast/ci's divbast-pins fills an empty one in, in the same PR, from the sha512 Calibre publishes beside the bundle's signature, and never rewrites a set one. It also rewrites IMAGE_PAIR. The three ARGs must stay adjacent and in this order.",
       "managerFilePatterns": ["/^Containerfile$/"],
-      "matchStrings": ["ARG CALIBRE_VERSION=(?<currentValue>\\S+)\\nARG CALIBRE_SHA256_X86_64=[0-9a-f]*\\nARG CALIBRE_SHA256_ARM64=[0-9a-f]*\\n"],
+      "matchStrings": ["ARG CALIBRE_VERSION=(?<currentValue>\\S+)\\nARG CALIBRE_SHA512_X86_64=[0-9a-f]*\\nARG CALIBRE_SHA512_ARM64=[0-9a-f]*\\n"],
       "depNameTemplate": "kovidgoyal/calibre",
       "datasourceTemplate": "github-releases",
       "extractVersionTemplate": "^v(?<version>.+)$",
-      "autoReplaceStringTemplate": "ARG CALIBRE_VERSION={{{newValue}}}\nARG CALIBRE_SHA256_X86_64=\nARG CALIBRE_SHA256_ARM64=\n"
+      "autoReplaceStringTemplate": "ARG CALIBRE_VERSION={{{newValue}}}\nARG CALIBRE_SHA512_X86_64=\nARG CALIBRE_SHA512_ARM64=\n"
     },
     {
       "customType": "regex",
-      "description": "ARG CALIBRE_WEB_COMMIT, the commit of Calibre-Web's master branch the image is built from, and the ARG CALIBRE_WEB_SHA256 beneath it. Calibre-Web follows master: the image takes the newest commit on it, with no tag between. The update empties the checksum, and go run ./cmd/divbast-pins fills it in, in the same PR, from the archive GitHub makes from the new commit, and rewrites IMAGE_PAIR. The two ARGs must stay adjacent and in this order.",
+      "description": "ARG CALIBRE_WEB_COMMIT, the commit of Calibre-Web's master branch the image is built from, and the ARG CALIBRE_WEB_SHA256 beneath it. Calibre-Web follows master: the image takes the newest commit on it, with no tag between. The update empties the checksum, and divbast/ci's divbast-pins fills it in, in the same PR, from the archive GitHub makes from the new commit, and rewrites IMAGE_PAIR. The two ARGs must stay adjacent and in this order.",
       "managerFilePatterns": ["/^Containerfile$/"],
       "matchStrings": ["ARG CALIBRE_WEB_COMMIT=(?<currentDigest>[0-9a-f]{40})\\nARG CALIBRE_WEB_SHA256=[0-9a-f]*\\n"],
       "depNameTemplate": "janeczku/calibre-web",
@@ -39,7 +39,7 @@
     },
     {
       "customType": "regex",
-      "description": "ARG GHOSTSCRIPT_VERSION, ARG GHOSTSCRIPT_TAG and ARG GHOSTSCRIPT_SHA256, from the releases of ArtifexSoftware/ghostpdl-downloads. Ghostscript tags a release gs10080 for version 10.08.0: the tag number is what Renovate follows, and the update writes the version from it, 10.09.0 from 10090. It empties the checksum, which go run ./cmd/divbast-pins fills in, in the same PR, from the tarball GitHub serves then. The three ARGs must stay adjacent and in this order.",
+      "description": "ARG GHOSTSCRIPT_VERSION, ARG GHOSTSCRIPT_TAG and ARG GHOSTSCRIPT_SHA256, from the releases of ArtifexSoftware/ghostpdl-downloads. Ghostscript tags a release gs10080 for version 10.08.0: the tag number is what Renovate follows, and the update writes the version from it, 10.09.0 from 10090. It empties the checksum, which divbast/ci's divbast-pins fills in, in the same PR, from the tarball GitHub serves then. The three ARGs must stay adjacent and in this order.",
       "managerFilePatterns": ["/^Containerfile$/"],
       "matchStrings": ["ARG GHOSTSCRIPT_VERSION=\\S+\\nARG GHOSTSCRIPT_TAG=(?<currentValue>[0-9]+)\\nARG GHOSTSCRIPT_SHA256=[0-9a-f]*\\n"],
       "depNameTemplate": "ArtifexSoftware/ghostpdl-downloads",
@@ -61,26 +61,26 @@
   ],
   "packageRules": [
     {
-      "description": "Calibre's releases merge once every check passes: the bundle's signature check and the acceptance suite are what hold one back. Each empties the two checksums, which the repository's own command fills in, and moves IMAGE_PAIR with them, and the licences of the Python packages the new bundle freezes, in sbom/frozen.json and the licences label, which ci's Renovate allows. The command runs uv lock too, so python and uv are installed for it, python first, as Containerbase installs uv as a tool of a Python.",
+      "description": "Calibre's releases merge once every check passes: the bundle's signature check and the acceptance suite are what hold one back. Each empties the two checksums, which divbast/ci's divbast-pins fills in, and moves IMAGE_PAIR with them, and the licences of the Python packages the new bundle freezes, in sbom/frozen.json and the licences label: go run ./cmd/divbast-ci-checkout, which puts divbast/ci at its pinned commit into .ci, then go -C .ci run ./cmd/divbast-pins -C .., both of which ci's Renovate allows. The command runs uv lock too, so python and uv are installed for it, python first, as Containerbase installs uv as a tool of a Python.",
       "matchDepNames": ["kovidgoyal/calibre"],
       "labels": ["calibre"],
       "commitMessagePrefix": "calibre:",
       "automerge": true,
       "postUpgradeTasks": {
-        "commands": ["go run ./cmd/divbast-pins"],
+        "commands": ["go run ./cmd/divbast-ci-checkout", "go -C .ci run ./cmd/divbast-pins -C .."],
         "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock", "build/licences.json", "sbom/frozen.json", "python/renovate-bounds.json"],
         "executionMode": "branch",
         "installTools": { "golang": {}, "python": {}, "uv": {} }
       }
     },
     {
-      "description": "Calibre-Web's master branch: each new commit on it merges once every check passes. The update empties CALIBRE_WEB_SHA256, and the repository's own command fills it in, regenerates pyproject.toml from the new commit's requirements, has uv lock it into uv.lock, and moves IMAGE_PAIR. Python and uv are installed for it, python first, as Containerbase installs uv as a tool of a Python.",
+      "description": "Calibre-Web's master branch: each new commit on it merges once every check passes. The update empties CALIBRE_WEB_SHA256, and divbast/ci's divbast-pins fills it in, regenerates pyproject.toml from the new commit's requirements, has uv lock it into uv.lock, and moves IMAGE_PAIR: go run ./cmd/divbast-ci-checkout, which puts divbast/ci at its pinned commit into .ci, then go -C .ci run ./cmd/divbast-pins -C .., both of which ci's Renovate allows. Python and uv are installed for it, python first, as Containerbase installs uv as a tool of a Python.",
       "matchDepNames": ["janeczku/calibre-web"],
       "labels": ["calibre-web"],
       "commitMessagePrefix": "calibre-web:",
       "automerge": true,
       "postUpgradeTasks": {
-        "commands": ["go run ./cmd/divbast-pins"],
+        "commands": ["go run ./cmd/divbast-ci-checkout", "go -C .ci run ./cmd/divbast-pins -C .."],
         "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock", "build/licences.json", "sbom/frozen.json", "python/renovate-bounds.json"],
         "executionMode": "branch",
         "installTools": { "golang": {}, "python": {}, "uv": {} }
@@ -94,13 +94,13 @@
       "automerge": true
     },
     {
-      "description": "Ghostscript's releases merge once every check passes, on the checksum of the tarball GitHub served when the PR was made, which the repository's own command writes into the GHOSTSCRIPT_SHA256 the update emptied. The command runs uv lock too, so python and uv are installed for it, python first, as Containerbase installs uv as a tool of a Python.",
+      "description": "Ghostscript's releases merge once every check passes, on the checksum of the tarball GitHub served when the PR was made, which divbast/ci's divbast-pins writes into the GHOSTSCRIPT_SHA256 the update emptied: go run ./cmd/divbast-ci-checkout, which puts divbast/ci at its pinned commit into .ci, then go -C .ci run ./cmd/divbast-pins -C .., both of which ci's Renovate allows. The command runs uv lock too, so python and uv are installed for it, python first, as Containerbase installs uv as a tool of a Python.",
       "matchDepNames": ["ArtifexSoftware/ghostpdl-downloads"],
       "labels": ["ghostscript"],
       "commitMessagePrefix": "build:",
       "automerge": true,
       "postUpgradeTasks": {
-        "commands": ["go run ./cmd/divbast-pins"],
+        "commands": ["go run ./cmd/divbast-ci-checkout", "go -C .ci run ./cmd/divbast-pins -C .."],
         "fileFilters": ["Containerfile", "build/licences.json", "sbom/frozen.json", "python/renovate-bounds.json"],
         "executionMode": "branch",
         "installTools": { "golang": {}, "python": {}, "uv": {} }
@@ -114,27 +114,38 @@
       "automerge": true
     },
     {
-      "description": "A new DHI Python moves the uv project with it, in the DHI images and packages pull request, regenerated by the repository's own command, which ci's Renovate allows: pyproject.toml's requires-python, uv.lock and ty.toml's python-version name the image's Python, so a new Python minor leaves them stale until it runs. It runs uv lock, so python and uv are installed for it, python first, as Containerbase installs uv as a tool of a Python. The Containerfile's images alone: a test's image is not the one the project is for, and apt.toml names the -dev image too, whose update runs its own task in the same branch, which a rule's postUpgradeTasks here would replace.",
+      "description": "A new DHI Python moves the uv project with it, in the DHI images and packages pull request, regenerated by divbast/ci's divbast-pins: go run ./cmd/divbast-ci-checkout, then go -C .ci run ./cmd/divbast-pins -C .., both of which ci's Renovate allows. pyproject.toml's requires-python, uv.lock and ty.toml's python-version name the image's Python, so a new Python minor leaves them stale until it runs. ruff.toml's target-version names the image's Python as well, so it is in the fileFilters too: any change the task makes to it is committed with the rest. It runs uv lock, so python and uv are installed for it, python first, as Containerbase installs uv as a tool of a Python. The Containerfile's images alone: a test's image is not the one the project is for, and apt.toml names the -dev image too, whose update runs its own task in the same branch, which a rule's postUpgradeTasks here would replace. It comes after the presets' rules, so for the same update its task replaces any task a preset rule gives it.",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["dhi.io/python"],
       "matchFileNames": ["Containerfile"],
       "postUpgradeTasks": {
-        "commands": ["go run ./cmd/divbast-pins"],
-        "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock", "ty.toml", "build/licences.json", "sbom/frozen.json", "python/renovate-bounds.json"],
+        "commands": ["go run ./cmd/divbast-ci-checkout", "go -C .ci run ./cmd/divbast-pins -C .."],
+        "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock", "ty.toml", "ruff.toml", "build/licences.json", "sbom/frozen.json", "python/renovate-bounds.json"],
         "executionMode": "branch",
         "installTools": { "golang": {}, "python": {}, "uv": {} }
       }
     },
     {
-      "description": "The image's Python packages are a uv project: pyproject.toml is generated by the repository's own command from Calibre-Web's requirements files and python/sources.toml, and uv.lock resolved from it. Renovate's pep621 manager moves uv.lock within pyproject.toml's ranges, and never a range, which the command would put back: in-range-only drops an update that would rewrite one, where update-lockfile would replace it. So the build group's Cython stays below 3.3, as lxml's source release asks. Lock file maintenance runs uv lock --upgrade on the org preset's schedule, and pyproject.toml's exclude-newer holds every resolve to releases at least 3 days old. The build group is the command's too, from what each source release uv.lock takes asks for in its [build-system], so each of these pull requests, lock file maintenance included, runs it as a post-upgrade task, which ci's Renovate allows: a release that asks for other build backends moves them, and the lock, in the same pull request, as a new lxml moves Cython. It runs uv lock, so python and uv are installed for it, python first, as Containerbase installs uv as a tool of a Python.",
+      "description": "The image's Python packages are a uv project: pyproject.toml is generated by divbast/ci's divbast-pins from Calibre-Web's requirements files and python/sources.toml, and uv.lock resolved from it. Renovate's pep621 manager moves uv.lock within pyproject.toml's ranges, and never a range, which the command would put back: in-range-only drops an update that would rewrite one, where update-lockfile would replace it. So the build group's Cython stays below 3.3, as lxml's source release asks. Lock file maintenance runs uv lock --upgrade on the org preset's schedule, and pyproject.toml's exclude-newer holds every resolve to releases at least 3 days old. The build group is the command's too, from what each source release uv.lock takes asks for in its [build-system], so each of these pull requests, lock file maintenance included, runs it as a post-upgrade task, go run ./cmd/divbast-ci-checkout and then go -C .ci run ./cmd/divbast-pins -C .., both of which ci's Renovate allows: a release that asks for other build backends moves them, and the lock, in the same pull request, as a new lxml moves Cython. It runs uv lock, so python and uv are installed for it, python first, as Containerbase installs uv as a tool of a Python. It comes after the presets' rules, so for the same update its task replaces any task a preset rule gives it.",
       "matchManagers": ["pep621"],
       "matchFileNames": ["pyproject.toml"],
       "rangeStrategy": "in-range-only",
       "labels": ["python"],
       "commitMessagePrefix": "build:",
       "postUpgradeTasks": {
-        "commands": ["go run ./cmd/divbast-pins"],
+        "commands": ["go run ./cmd/divbast-ci-checkout", "go -C .ci run ./cmd/divbast-pins -C .."],
         "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock", "build/licences.json", "sbom/frozen.json", "python/renovate-bounds.json"],
+        "executionMode": "branch",
+        "installTools": { "golang": {}, "python": {}, "uv": {} }
+      }
+    },
+    {
+      "description": "divbast-pins comes from divbast/ci at the commit the workflows pin, so a new release of ci can change what it writes. The pull request that moves ci's pins runs it too, so the generated files follow ci in the same pull request rather than failing python-lint's -check after it. Its fileFilters are those of the rules above that run it. It comes after the presets' rules, so for the same update its task replaces any task a preset rule gives it.",
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["divbast/ci"],
+      "postUpgradeTasks": {
+        "commands": ["go run ./cmd/divbast-ci-checkout", "go -C .ci run ./cmd/divbast-pins -C .."],
+        "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock", "ty.toml", "ruff.toml", "build/licences.json", "sbom/frozen.json", "python/renovate-bounds.json"],
         "executionMode": "branch",
         "installTools": { "golang": {}, "python": {}, "uv": {} }
       }

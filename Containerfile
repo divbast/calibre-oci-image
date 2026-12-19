@@ -3,19 +3,20 @@
 
 # Calibre's version, which tags the image: app-publish.yml reads it from
 # this line, by the name build.yml gives as version-arg. The two checksums
-# are of the bundles for x86-64 and for ARM, which download.calibre-ebook.com
-# serves. Renovate's update of the version empties them, and go run
-# ./cmd/divbast-pins fills them in, so they are empty only while an update
-# waits for it.
+# are the sha512s of the bundles for x86-64 and for ARM, which
+# download.calibre-ebook.com serves, as Calibre publishes them beside each
+# bundle's signature. Renovate's update of the version empties them, and
+# divbast/ci's divbast-pins fills them in from those published files, so
+# they are empty only while an update waits for it.
 ARG CALIBRE_VERSION=9.20.0
-ARG CALIBRE_SHA256_X86_64=7627722d7357a35fa5bf5524ea5f9ae2f11a08b46a9ec58d3120aa6412fa700e
-ARG CALIBRE_SHA256_ARM64=6c4edc6946a2582281a8759e40b156ae22cf53de357acfc5d8c989205a98661b
+ARG CALIBRE_SHA512_X86_64=0768f5651f00e47d5531cbc8d3365194d95a39dbc1d07e319610c9d9ed45d6383b8c179a4e8aec79c03b7b0ed5eff6ca0d456eeecf4faffa9e27e8661224f197
+ARG CALIBRE_SHA512_ARM64=81e0171e17b1804624ad3dbab9f512b370c1d559f821c4a8289e63e60b1cd90079f16fb8687cff945d382089d5eef9710e084bbdd47e8ec32c5164bff088dfb7
 # Calibre-Web is built from its master branch, by a full
 # commit, and the checksum of the archive GitHub makes from it
 ARG CALIBRE_WEB_COMMIT=c9b2e581bca0dc0825241fdfc46221fd941d9d35
 ARG CALIBRE_WEB_SHA256=3a67ea0672e9d518ba9d44339cb452e1d9ae5670e9d9c950d3a7d1242224ab0f
 # The tag that names both apps, <Calibre version>-cw.<first 7 of the
-# Calibre-Web commit>, written by go run ./cmd/divbast-pins, which -check
+# Calibre-Web commit>, written by divbast/ci's divbast-pins, which -check
 # holds to them
 ARG IMAGE_PAIR=9.20.0-cw.c9b2e58
 # ImageMagick, built from the commit its annotated tag names
@@ -46,14 +47,14 @@ ARG RUNTIME_IMAGE=dhi.io/python:3.15.3-debian13@sha256:cc989e300600ba9c13b0f218b
 # check-licences.py reads them from the tree the image takes and its two
 # SBOMs, by build/licences.json for what declares no SPDX expression, and
 # fails the build, naming the expression to set here, unless this is
-# exactly them. go run ./cmd/divbast-pins writes it, in every pull request
+# exactly them. divbast/ci's divbast-pins writes it, in every pull request
 # that moves Calibre or a Python package, from each package's metadata,
 # and the table, whose other list holds the terms of what the tool cannot
 # read before the build: the DHI packages, the bundle's libraries and the
 # tools. Which file carries which licence is in each package's dist-info,
 # in the bundle's SBOM, in /usr/share/doc/<package>/copyright, and in
 # /usr/local/share/doc for the tools.
-ARG LICENSES="GPL-3.0-only AND 0BSD AND AFL-2.1 AND AGPL-3.0-or-later AND any-OSI AND Apache-2.0 AND Beerware AND Bitstream-Vera AND blessing AND BSD-1-Clause AND BSD-2-Clause AND BSD-3-Clause AND BSD-3-Clause-Attribution AND BSD-4-Clause AND BSD-4-Clause-UC AND BSL-1.0 AND bzip2-1.0.6 AND CC0-1.0 AND CNRI-Python AND FSFAP AND FSFUL AND FSFULLR AND FTL AND GFDL-1.1-or-later AND GFDL-1.3-no-invariants-or-later AND GPL-1.0-or-later AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND HPND AND HPND-sell-variant AND IJG AND ImageMagick AND Inner-Net-2.0 AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND LGPL-3.0-or-later AND Libpng AND libpng-2.0 AND libtiff AND LicenseRef-BSD-2-Clause-alike AND LicenseRef-BSD-2-Clause-regents AND LicenseRef-BSD-2-clause-verbatim AND LicenseRef-BSD-2.2-clause AND LicenseRef-BSD-3-clause-author AND LicenseRef-BSD-3-clause-Carnegie AND LicenseRef-BSD-3-clause-JANET AND LicenseRef-BSD-3-clause-PADL AND LicenseRef-BSD-3-clause-variant AND LicenseRef-BSD-5-clause-Peter-Wemm AND LicenseRef-BSD-BY-LC-NE AND LicenseRef-BSD-like-Spencer AND LicenseRef-BSD-like-with-advertising-clause AND LicenseRef-BSLA AND LicenseRef-Carnegie AND LicenseRef-CORE-MATH AND LicenseRef-DEC AND LicenseRef-Expat-ISC AND LicenseRef-Expat-UNM AND LicenseRef-F5 AND LicenseRef-flite AND LicenseRef-flite-manual AND LicenseRef-flite-rateconv AND LicenseRef-g10-permissive AND LicenseRef-GPL-2.0-or-later-with-link-exception AND LicenseRef-IBM AND LicenseRef-IBM-as-is AND LicenseRef-JCG AND LicenseRef-Khronos AND LicenseRef-LGPL-2.1-or-later-with-link-exception AND LicenseRef-libpulse-other AND LicenseRef-LIBTIFF-GLARSON AND LicenseRef-LIBTIFF-PIXAR AND LicenseRef-MIT-Export AND LicenseRef-MIT-like-Lord AND LicenseRef-MIT-Old-Style-with-legal-disclaimer-2 AND LicenseRef-MIT-OpenVision AND LicenseRef-MIT-SMC AND LicenseRef-MIT-XC AND LicenseRef-MLAA AND LicenseRef-NeoSoft-permissive AND LicenseRef-OCB-1 AND LicenseRef-OpenGroup-MIT AND LicenseRef-PCRE AND LicenseRef-Public-Domain AND LicenseRef-Python AND LicenseRef-RFC-special AND LicenseRef-rfc3533-license AND LicenseRef-rfc5334-license AND LicenseRef-solar-public-domain AND LicenseRef-sun AND LicenseRef-Tcl-BSDish AND LicenseRef-UMich AND LicenseRef-Univ-Coimbra AND LicenseRef-UnRAR AND Linux-man-pages-copyleft AND MIT AND MIT-0 AND MIT-CMU AND MIT-Modern-Variant AND MPL-2.0 AND NTP AND OFL-1.1 AND OLDAP-2.8 AND PSF-2.0 AND python-ldap AND RSA-MD AND SGI-B-2.0 AND Spencer-86 AND SunPro AND TU-Berlin-2.0 AND Unicode-3.0 AND Unicode-DFS-2016 AND Unlicense AND X11 AND X11-distribute-modifications-variant AND Zlib AND ZPL-2.1 AND (0BSD OR CC0-1.0) AND (AFL-2.1 OR GPL-2.0-or-later) AND (Apache-2.0 OR BSD-2-Clause) AND (Apache-2.0 OR BSD-3-Clause OR libpng-2.0) AND (Apache-2.0 OR BSD-3-Clause) AND (Apache-2.0 OR MIT) AND (Apache-2.0 WITH LLVM-exception) AND (BSD-2-Clause OR GPL-2.0-only) AND (BSD-2-Clause OR GPL-2.0-or-later) AND (BSD-3-Clause OR GPL-1.0-or-later) AND (BSD-3-Clause OR GPL-2.0-only) AND (BSD-3-Clause OR GPL-2.0-or-later) AND (BSD-3-Clause OR LGPL-2.1-or-later) AND (BSD-3-Clause OR LGPL-3.0-only) AND (BSD-3-Clause OR ZPL-2.1) AND (BSD-3-Clause WITH PCRE2-exception) AND (GPL-2.0-only OR GPL-3.0-only) AND (GPL-2.0-only OR MIT) AND (GPL-2.0-only WITH Linux-syscall-note) AND (GPL-2.0-or-later OR LGPL-2.1-or-later OR MPL-1.1) AND (GPL-2.0-or-later OR LGPL-2.1-or-later OR MPL-2.0) AND (GPL-2.0-or-later OR LGPL-2.1-or-later) AND (GPL-2.0-or-later OR LGPL-3.0-or-later) AND (GPL-2.0-or-later OR LicenseRef-BSD-like-with-advertising-clause) AND (GPL-2.0-or-later WITH Autoconf-exception-2.0) AND (GPL-2.0-or-later WITH Libtool-exception) AND (GPL-3.0-or-later WITH Autoconf-exception-3.0) AND (GPL-3.0-or-later WITH Bison-exception-2.2) AND (GPL-3.0-or-later WITH Libtool-exception)"
+ARG LICENSES="GPL-3.0-only AND 0BSD AND AFL-2.1 AND AGPL-3.0-or-later AND any-OSI AND Apache-2.0 AND Beerware AND Bitstream-Vera AND blessing AND BSD-1-Clause AND BSD-2-Clause AND BSD-3-Clause AND BSD-3-Clause-Attribution AND BSD-4-Clause AND BSD-4-Clause-UC AND BSL-1.0 AND bzip2-1.0.6 AND CC0-1.0 AND CNRI-Python AND FSFAP AND FSFUL AND FSFULLR AND FTL AND GFDL-1.1-or-later AND GFDL-1.3-no-invariants-or-later AND GPL-1.0-or-later AND GPL-2.0-only AND GPL-2.0-or-later AND GPL-3.0-or-later AND HPND AND HPND-sell-variant AND IJG AND ImageMagick AND Inner-Net-2.0 AND ISC AND LGPL-2.0-or-later AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND LGPL-3.0-or-later AND Libpng AND libpng-2.0 AND libtiff AND LicenseRef-BSD-2-Clause-alike AND LicenseRef-BSD-2-Clause-regents AND LicenseRef-BSD-2-clause-verbatim AND LicenseRef-BSD-2.2-clause AND LicenseRef-BSD-3-clause-author AND LicenseRef-BSD-3-clause-Carnegie AND LicenseRef-BSD-3-clause-JANET AND LicenseRef-BSD-3-clause-PADL AND LicenseRef-BSD-3-clause-variant AND LicenseRef-BSD-5-clause-Peter-Wemm AND LicenseRef-BSD-BY-LC-NE AND LicenseRef-BSD-like-Spencer AND LicenseRef-BSD-like-with-advertising-clause AND LicenseRef-BSLA AND LicenseRef-Carnegie AND LicenseRef-CORE-MATH AND LicenseRef-DEC AND LicenseRef-Expat-ISC AND LicenseRef-Expat-UNM AND LicenseRef-F5 AND LicenseRef-flite AND LicenseRef-flite-manual AND LicenseRef-flite-rateconv AND LicenseRef-g10-permissive AND LicenseRef-GPL-2.0-or-later-with-link-exception AND LicenseRef-IBM AND LicenseRef-IBM-as-is AND LicenseRef-JCG AND LicenseRef-Khronos AND LicenseRef-LGPL-2.1-or-later-with-link-exception AND LicenseRef-libpulse-other AND LicenseRef-LIBTIFF-GLARSON AND LicenseRef-LIBTIFF-PIXAR AND LicenseRef-MIT-Export AND LicenseRef-MIT-like-Lord AND LicenseRef-MIT-Old-Style-with-legal-disclaimer-2 AND LicenseRef-MIT-OpenVision AND LicenseRef-MIT-SMC AND LicenseRef-MIT-XC AND LicenseRef-MLAA AND LicenseRef-NeoSoft-permissive AND LicenseRef-OCB-1 AND LicenseRef-OpenGroup-MIT AND LicenseRef-PCRE AND LicenseRef-Public-Domain AND LicenseRef-Python AND LicenseRef-RFC-special AND LicenseRef-rfc3533-license AND LicenseRef-rfc5334-license AND LicenseRef-solar-public-domain AND LicenseRef-sun AND LicenseRef-Tcl-BSDish AND LicenseRef-UMich AND LicenseRef-Univ-Coimbra AND LicenseRef-UnRAR AND Linux-man-pages-copyleft AND MIT AND MIT-0 AND MIT-CMU AND MIT-Modern-Variant AND MPL-2.0 AND NTP AND OFL-1.1 AND OLDAP-2.8 AND PSF-2.0 AND python-ldap AND RSA-MD AND SGI-B-2.0 AND Spencer-86 AND SunPro AND TU-Berlin-2.0 AND Unicode-3.0 AND Unicode-DFS-2016 AND Unlicense AND X11 AND X11-distribute-modifications-variant AND Zlib AND ZPL-2.1 AND (0BSD OR CC0-1.0) AND (AFL-2.1 OR GPL-2.0-or-later) AND (Apache-2.0 OR BSD-2-Clause) AND (Apache-2.0 OR BSD-3-Clause OR libpng-2.0) AND (Apache-2.0 OR BSD-3-Clause) AND (Apache-2.0 OR GPL-2.0-only) AND (Apache-2.0 OR MIT) AND (Apache-2.0 WITH LLVM-exception) AND (BSD-2-Clause OR GPL-2.0-only) AND (BSD-2-Clause OR GPL-2.0-or-later) AND (BSD-3-Clause OR GPL-1.0-or-later) AND (BSD-3-Clause OR GPL-2.0-only) AND (BSD-3-Clause OR GPL-2.0-or-later) AND (BSD-3-Clause OR LGPL-2.1-or-later) AND (BSD-3-Clause OR LGPL-3.0-only) AND (BSD-3-Clause OR ZPL-2.1) AND (BSD-3-Clause WITH PCRE2-exception) AND (GPL-2.0-only OR GPL-3.0-only) AND (GPL-2.0-only OR MIT) AND (GPL-2.0-only WITH Linux-syscall-note) AND (GPL-2.0-or-later OR LGPL-2.1-or-later OR MPL-1.1) AND (GPL-2.0-or-later OR LGPL-2.1-or-later OR MPL-2.0) AND (GPL-2.0-or-later OR LGPL-2.1-or-later) AND (GPL-2.0-or-later OR LGPL-3.0-or-later) AND (GPL-2.0-or-later OR LicenseRef-BSD-like-with-advertising-clause) AND (GPL-2.0-or-later WITH Autoconf-exception-2.0) AND (GPL-2.0-or-later WITH Libtool-exception) AND (GPL-3.0-or-later WITH Autoconf-exception-3.0) AND (GPL-3.0-or-later WITH Bison-exception-2.2) AND (GPL-3.0-or-later WITH Libtool-exception) AND (MIT OR Unlicense)"
 
 FROM ${RUNTIME_IMAGE} AS runtime
 
@@ -194,8 +195,8 @@ RUN apt-locked download runtimelibs /tmp/debs; \
 FROM toolchain AS calibre
 ARG TARGETARCH
 ARG CALIBRE_VERSION
-ARG CALIBRE_SHA256_X86_64
-ARG CALIBRE_SHA256_ARM64
+ARG CALIBRE_SHA512_X86_64
+ARG CALIBRE_SHA512_ARM64
 COPY keys/calibre-release.asc /tmp/calibre-release.asc
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN retry() { \
@@ -204,8 +205,8 @@ RUN retry() { \
     }; \
     key=3CE1780F78DD88DF45194FD706BC317B515ACE7C; \
     case "${TARGETARCH}" in \
-        amd64) arch=x86_64 sum=${CALIBRE_SHA256_X86_64} ;; \
-        arm64) arch=arm64 sum=${CALIBRE_SHA256_ARM64} ;; \
+        amd64) arch=x86_64 sum=${CALIBRE_SHA512_X86_64} ;; \
+        arm64) arch=arm64 sum=${CALIBRE_SHA512_ARM64} ;; \
         *) echo "ERROR: Calibre publishes no bundle for ${TARGETARCH}" >&2; exit 1 ;; \
     esac; \
     export GNUPGHOME=/tmp/gnupg; \
@@ -220,7 +221,7 @@ RUN retry() { \
     gpg --batch --dearmor -o /tmp/calibre-release.gpg /tmp/calibre-release.asc; \
     file=calibre-${CALIBRE_VERSION}-${arch}.txz; \
     retry curl -fsSL --proto '=https' --tlsv1.2 -o "/tmp/${file}" "https://download.calibre-ebook.com/${CALIBRE_VERSION}/${file}"; \
-    echo "${sum}  /tmp/${file}" | sha256sum -c --quiet -; \
+    echo "${sum}  /tmp/${file}" | sha512sum -c --quiet -; \
     retry curl -fsSL --proto '=https' --tlsv1.2 -o "/tmp/${file}.sig" "https://calibre-ebook.com/signatures/${file}.sig"; \
     if ! gpgv --status-fd 1 --keyring /tmp/calibre-release.gpg "/tmp/${file}.sig" "/tmp/${file}" >/tmp/gpgv \
         || ! grep -Eq "^\[GNUPG:\] VALIDSIG ([^ ]+ ){9}${key}\$" /tmp/gpgv; then \
@@ -536,7 +537,7 @@ RUN --network=none CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local \
 # built here, with the jbig2dec inside Ghostscript. unrar, which the
 # carrier below describes in its own records, comes as the carrier wrote
 # it, with only where it sits in this image added. Each frozen package's
-# licence is sbom/frozen.json's, which go run ./cmd/divbast-pins writes
+# licence is sbom/frozen.json's, which divbast/ci's divbast-pins writes
 # from the package's metadata.
 FROM toolchain AS sbom
 ARG IMAGEMAGICK_VERSION
@@ -614,9 +615,10 @@ RUN CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local \
 # and writing a PDF are refused. Calibre's launchers need /proc, which a
 # build cannot mount there, so Calibre first runs in the image's tests.
 # The image takes the packages from this stage, so none ships unless the
-# check passed. Last, check-licences.py, by the toolchain's Python, holds
-# LICENSES to what the tree and the SBOMs declare, as the comment above it
-# says.
+# check passed. Last, divbast/ci's check-licences.py, by the toolchain's
+# Python, holds LICENSES to what the tree and the SBOMs declare, as the
+# comment above it says; build/licences_local.py, beside it, reads the
+# bundle's and the tools' SBOMs for it.
 FROM runtimelibs AS libcheck
 ARG GHOSTSCRIPT_VERSION
 ARG IMAGEMAGICK_VERSION
@@ -628,7 +630,10 @@ COPY --from=ghostscript /opt/ghostscript /check/opt/ghostscript
 COPY --from=imagemagick /opt/imagemagick /check/opt/imagemagick
 COPY --from=ghcr.io/divbast/unrar:latest@sha256:1d8e61cbc6c13a5cb4a8e977fc168add367d4d3304a7ecf65a38159c3ae52353 --chmod=0755 /unrar /check/usr/local/bin/unrar
 COPY imagemagick/check_policy.py /check/tmp/check_policy.py
-COPY build/check-licences.py build/licences.json /tmp/licences/
+# divbast-ci is the named build context ci's builds pass, which hadolint cannot know
+# hadolint ignore=DL3022
+COPY --from=divbast-ci share/pins/check-licences.py /tmp/licences/
+COPY build/licences_local.py build/licences.json /tmp/licences/
 COPY --from=sbom /out/calibre-bundle.cdx.json /out/tools.cdx.json /tmp/licences/
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN while read -r f; do \
@@ -708,7 +713,7 @@ RUN while read -r f; do \
     sites=(/check/app/venv/lib/python3*/site-packages); \
     python3 -I /tmp/licences/check-licences.py --table /tmp/licences/licences.json --site "${sites[0]}" \
         --added /out/var/lib/dpkg/status.d --root /check \
-        --sbom /tmp/licences/calibre-bundle.cdx.json --sbom /tmp/licences/tools.cdx.json --expect "${LICENSES}" \
+        --bundle /tmp/licences/calibre-bundle.cdx.json --bundle /tmp/licences/tools.cdx.json --expect "${LICENSES}" \
         --arch "$(dpkg --print-architecture)"; \
     rm -rf /check /tmp/elf /tmp/list /tmp/missing /tmp/loaded /tmp/licences
 
