@@ -697,7 +697,7 @@ with uv's message.
   `divbast-testcount`
 - `just lint`: every lint gate, with `python-lint`: ruff and ty over the
   Python in `firstrun/`, `sbom/`, `build/`, `imagemagick/` and the import
-  test, then `just ci-tools` and `.ci/bin/divbast-pins -C . -check`.
+  test; `app-lint` runs `.ci/bin/divbast-pins -C . -check`.
   Needs Docker, logged in to dhi.io, for
   `docker build --check`, and the network
 - `just archive`, `just scan`: the image as an OCI archive, then
