@@ -9,8 +9,8 @@
 # divbast/ci's divbast-pins fills them in from those published files, so
 # they are empty only while an update waits for it.
 ARG CALIBRE_VERSION=9.20.0
-ARG CALIBRE_SHA512_X86_64=
-ARG CALIBRE_SHA512_ARM64=
+ARG CALIBRE_SHA512_X86_64=0768f5651f00e47d5531cbc8d3365194d95a39dbc1d07e319610c9d9ed45d6383b8c179a4e8aec79c03b7b0ed5eff6ca0d456eeecf4faffa9e27e8661224f197
+ARG CALIBRE_SHA512_ARM64=81e0171e17b1804624ad3dbab9f512b370c1d559f821c4a8289e63e60b1cd90079f16fb8687cff945d382089d5eef9710e084bbdd47e8ec32c5164bff088dfb7
 # Calibre-Web is built from its master branch, by a full
 # commit, and the checksum of the archive GitHub makes from it
 ARG CALIBRE_WEB_COMMIT=c9b2e581bca0dc0825241fdfc46221fd941d9d35
