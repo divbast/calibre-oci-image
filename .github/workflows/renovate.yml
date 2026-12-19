@@ -2,9 +2,9 @@
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 # Renovate for this repository, through divbast/ci's renovate.yml. Renovate
-# merges its own pull requests only while the repository variable
-# CALIBRE_AUTOMERGE is `enabled`, compared without regard to
-# case. Unset, empty or anything else turns automerge off from the next run.
+# adds its own pull requests to the merge queue only while the repository
+# variable CALIBRE_AUTOMERGE is `enabled`, compared without regard to case.
+# Unset, empty or anything else turns automerge off from the next run.
 
 name: renovate
 
