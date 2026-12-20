@@ -407,10 +407,6 @@
       "metadata": "License: BSD-3-Clause; Classifiers: ",
       "spdx": "BSD-3-Clause"
     },
-    "pychm": {
-      "metadata": "License: GPL; Classifiers: ",
-      "spdx": "GPL-2.0-or-later"
-    },
     "pykakasi": {
       "metadata": "License: GPL-3.0-or-later; Classifiers: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
       "spdx": "GPL-3.0-or-later"
