@@ -101,7 +101,7 @@ func TestCrashRestartsInPlace(t *testing.T) {
 		pid, err := waitNewPID(ctx, s.C, app, old)
 		checks.True(app+" killed: PID 1 starts it again, as a new process", err == nil, fmt.Sprintf("PID %d, then %d: %v", old, pid, err))
 		said := regexp.MustCompile("divbast-calibre: " + app + ` was ended by signal 9 \(killed\); starting it again in `)
-		_, err = waitLog(ctx, s.C, said, startWithin)
+		_, err = waitLog(ctx, s.C, said)
 		checks.True(app+" killed: PID 1 says it was killed, and starts it again", err == nil, fmt.Sprint(err))
 		err = waitUpSince(ctx, s.C, app, before[app].Since)
 		checks.True(app+" killed: PID 1's state file has it up again, since after the kill", err == nil, fmt.Sprint(err))
@@ -140,7 +140,7 @@ func TestCalibreWebButtons(t *testing.T) {
 	}
 
 	press("Restart", 0)
-	_, err = waitLog(ctx, s.C, regexp.MustCompile("Performing restart of Calibre-Web"), startWithin)
+	_, err = waitLog(ctx, s.C, regexp.MustCompile("Performing restart of Calibre-Web"))
 	checks.True("Restart: Calibre-Web restarts itself", err == nil, fmt.Sprint(err))
 	err = waitHealthy(ctx, s.C)
 	checks.True("Restart: the probe reports the image healthy again", err == nil, fmt.Sprint(err))
