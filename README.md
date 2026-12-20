@@ -972,7 +972,7 @@ queue once every check passes:
 - each new digest of the unrar image from divbast/native-tools;
 - the Python packages in `uv.lock`, each within the range
   `pyproject.toml` gives it, and the whole lock again on Mondays and
-  Tuesdays, never to a release under 3 days old;
+  Tuesdays;
 - the Docker Hardened Images, with the Python runtime and its `-dev`
   image in one pull request, and the packages of the toolchain and
   runtimelibs stages, all in one pull request.
@@ -991,12 +991,12 @@ Containerfile builds; the packages of theirs the image leaves out,
 PyDrive2 and oauth2client, each with its reason; the packages another
 requires that nothing imports, which uv never resolves: nose, which
 goodreads lists and which no longer imports on this Python; and the
-build tools no source release names, which never ship. `pyproject.toml`
-is generated from it: Calibre-Web's ranges, as they are, and no release
-under 3 days old. Its build group is generated too, from the
-`[build-system]` of each source release `uv.lock` takes, so a release
-that needs other build tools brings them in its own pull request. Renovate moves a package within those ranges alone, so
-it proposes nothing the build would refuse.
+build tools no source release names, which never ship. `pyproject.toml` is
+generated from it: Calibre-Web's ranges, as they are. Its build group is
+generated too, from the `[build-system]` of each source release `uv.lock` takes,
+so a release that needs other build tools brings them in its own pull request.
+Renovate moves a package within those ranges alone, so it proposes nothing the
+build would refuse.
 
 Each green Renovate update joins the merge queue of `main`, which tests it on
 top of `main` and merges it with a squash. Renovate rebases an open update
