@@ -686,9 +686,9 @@ func waitHealthy(ctx context.Context, c *harness.Container) error {
 
 // waitLog waits until c's log holds a match for re, and returns the
 // first, with its groups.
-func waitLog(ctx context.Context, c *harness.Container, re *regexp.Regexp, within time.Duration) ([]string, error) {
+func waitLog(ctx context.Context, c *harness.Container, re *regexp.Regexp) ([]string, error) {
 	var m []string
-	err := harness.Poll(ctx, within, healthEvery, func(ctx context.Context) error {
+	err := harness.Poll(ctx, startWithin, healthEvery, func(ctx context.Context) error {
 		logs, err := c.Logs(ctx)
 		if err != nil {
 			return harness.NotYet(err)

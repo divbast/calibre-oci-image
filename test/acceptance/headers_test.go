@@ -55,7 +55,7 @@ func failWith(tb testing.TB, s *harness.Serving, forged string) string {
 	if err != nil || resp.Status != http.StatusUnauthorized {
 		tb.Fatalf("a login as %s: %v, status %d, want 401", user, err, resp.Status)
 	}
-	m, err := waitLog(ctx, s.C, failedLogin(user), startWithin)
+	m, err := waitLog(ctx, s.C, failedLogin(user))
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -182,6 +182,14 @@ func TestForwardedHeaders(t *testing.T) {
 	w := loginAdmin(tb, s, sec.web)
 	addUser(tb, w, reader, readerPW)
 	headerLogin(tb, w, loginHeader)
+	// Saving the setting makes Calibre-Web restart itself; a stop while it
+	// restarts outlasts PID 1's grace for it, so wait until it answers again.
+	if _, err = waitLog(ctx, s.C, regexp.MustCompile("Performing restart of Calibre-Web")); err != nil {
+		tb.Fatal(err)
+	}
+	if err = waitHealthy(ctx, s.C); err != nil {
+		tb.Fatal(err)
+	}
 	resp, err := s.Health().Get(ctx, "/me", http.Header{loginHeader: {reader}})
 	notLoggedIn(tb, "unlisted: a request with "+loginHeader+" is not logged in", resp, err)
 	if _, code := stop(tb, e, s.C); code != 0 {
