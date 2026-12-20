@@ -550,8 +550,8 @@ or read in upstream's source where the line says so:
   `requirements.txt` and `optional-requirements.txt` at
   `CALIBRE_WEB_COMMIT`, normalised, less `leave_out`'s packages, then
   `extra`'s, as the dependencies; the dependency group build, below;
-  `requires-python` the DHI Python's minor; `[tool.uv] exclude-newer =
-  "3 days"`; `environments` CPython on Linux alone; and
+  `requires-python` the DHI Python's minor; `[tool.uv]` with no `exclude-newer`,
+  so uv takes the newest release; `environments` CPython on Linux alone; and
   `override-dependencies`, each of `drop`'s packages under the marker
   `sys_platform == 'never'`, so uv never resolves it. It fills in each
   checksum ARG that is empty (Calibre's two, from the sha512 files
@@ -631,8 +631,8 @@ main, and a PR that fails in the queue is marked red until its next commit:
   checksums;
 - Calibre-Web's master branch, through the git-refs datasource, each new
   commit as a new digest; the update empties `CALIBRE_WEB_SHA256`. Nothing
-  signs the commits and no release age applies, so only the acceptance
-  suite holds a broken commit back;
+  signs the commits, so only the acceptance suite holds a broken commit
+  back;
 - ImageMagick's tags (`7.1.2-36`, read by a versioning of its own) and
   kepubify's (`v5.0.0`), each with its commit; kepubify through
   github-tags, since its releases give Renovate no commit;
@@ -643,8 +643,7 @@ main, and a PR that fails in the queue is marked red until its next commit:
 - the packages of `uv.lock`, by Renovate's pep621 manager, each within
   the range `pyproject.toml` gives it (`rangeStrategy: in-range-only`),
   and the whole lock by lock file maintenance, on the org preset's
-  Monday-and-Tuesday schedule; `exclude-newer` holds both to releases at
-  least 3 days old;
+  Monday-and-Tuesday schedule;
 - uv, in `mise.toml` and the deps stage's image, in the group "uv", and
   `core:python` in the DHI Python group, both by the app preset;
 - the DHI images, the Python runtime and `-dev` grouped by the app
