@@ -8,9 +8,9 @@
 # bundle's signature. Renovate's update of the version empties them, and
 # divbast/ci's divbast-pins fills them in from those published files, so
 # they are empty only while an update waits for it.
-ARG CALIBRE_VERSION=9.20.0
-ARG CALIBRE_SHA512_X86_64=0768f5651f00e47d5531cbc8d3365194d95a39dbc1d07e319610c9d9ed45d6383b8c179a4e8aec79c03b7b0ed5eff6ca0d456eeecf4faffa9e27e8661224f197
-ARG CALIBRE_SHA512_ARM64=81e0171e17b1804624ad3dbab9f512b370c1d559f821c4a8289e63e60b1cd90079f16fb8687cff945d382089d5eef9710e084bbdd47e8ec32c5164bff088dfb7
+ARG CALIBRE_VERSION=9.21.0
+ARG CALIBRE_SHA512_X86_64=392525a7a29c96c58e81ba427fe005f92ed31d43012f98ea2005d6b9f963e2d99c88543300ae1cfb48b33bcdc0fbd080fa9fa3c0205f8c7f9dd3de060b318ffe
+ARG CALIBRE_SHA512_ARM64=8e8a822bebe5e4e8a6a52a310d651f741bfb07b6a8c90f9fcddd109216c9bcaa85c7375a2d84e5cea6fdb50c86c9c32aa3b52e0c4c6b78374156829deb9abbff
 # Calibre-Web is built from its master branch, by a full
 # commit, and the checksum of the archive GitHub makes from it
 ARG CALIBRE_WEB_COMMIT=c9b2e581bca0dc0825241fdfc46221fd941d9d35
@@ -18,7 +18,7 @@ ARG CALIBRE_WEB_SHA256=3a67ea0672e9d518ba9d44339cb452e1d9ae5670e9d9c950d3a7d1242
 # The tag that names both apps, <Calibre version>-cw.<first 7 of the
 # Calibre-Web commit>, written by divbast/ci's divbast-pins, which -check
 # holds to them
-ARG IMAGE_PAIR=9.20.0-cw.c9b2e58
+ARG IMAGE_PAIR=9.21.0-cw.c9b2e58
 # ImageMagick, built from the commit its annotated tag names
 ARG IMAGEMAGICK_VERSION=7.1.2-38
 ARG IMAGEMAGICK_COMMIT=66f4398441a0cdc08324962a98b0c472f7df0cee
