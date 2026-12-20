@@ -5,12 +5,12 @@
 "core:go" = "1.27.5"
 "aqua:golangci/golangci-lint" = "2.16.0"
 
-"aqua:hadolint/hadolint" = "2.16.1"
+"aqua:hadolint/hadolint" = "2.17.0"
 "aqua:koalaman/shellcheck" = "0.12.0"
 "aqua:mvdan/sh" = "3.15.0"
 # The Python helpers: ruff formats and lints them, and ty type-checks them
-"aqua:astral-sh/ruff" = "0.17.7"
-"aqua:astral-sh/ty" = "1.4.0"
+"aqua:astral-sh/ruff" = "0.17.8"
+"aqua:astral-sh/ty" = "1.5.0"
 # divbast-pins runs uv lock, and its -check uv lock --check offline, which
 # needs a Python pyproject.toml's requires-python admits: this one, the
 # release of the Containerfile's DHI Python, so no check downloads one.
@@ -21,17 +21,17 @@
 "core:python" = "3.15.3"
 "aqua:rhysd/actionlint" = "1.7.12"
 "pipx:reuse" = "6.3.0"
-"aqua:casey/just" = "1.59.0"
+"aqua:casey/just" = "1.60.0"
 
 "aqua:suzuki-shunsuke/pinact" = "5.0.2"
 "aqua:aquasecurity/trivy" = "0.77.0"
 # For divbast-scan, in app-check.yml's scan job: grype scans an image
 # whose base says ID=dhi, Docker's own model, which Trivy cannot read
-"aqua:anchore/grype" = "0.122.1"
+"aqua:anchore/grype" = "0.124.0"
 "aqua:zizmorcore/zizmor" = "1.33.1"
 # For divbast-verify-images, which app-check.yml's build job runs: it
 # verifies the distroless runtime's signature
-"aqua:sigstore/cosign" = "3.1.6"
+"aqua:sigstore/cosign" = "3.1.7"
 
 [env]
 # The toolchain is the one pinned above, never one go.mod's toolchain line
