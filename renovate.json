@@ -5,6 +5,8 @@
     "github>divbast/renovate-config:app",
     "github>divbast/calibre-oci-image//python/renovate-bounds"
   ],
+  "description": "ignorePaths replaces the presets' list, since Renovate does not merge the option, so it is that list with test/go.mod added. test/go.mod replaces github.com/divbast/ci with ../.ci, the checkout just setup makes. Renovate's clone has no .ci, so Go cannot load the module there and Renovate leaves it alone. It is kept tidy instead by the rule below for divbast/ci.",
+  "ignorePaths": ["**/node_modules/**", "**/bower_components/**", "**/vendor/**", "**/examples/**", "**/__tests__/**", "**/__fixtures__/**", "**/.mise/locks/**", "**/.config/mise/locks/**", "test/go.mod"],
   "customManagers": [
     {
       "customType": "regex",
@@ -140,12 +142,12 @@
       }
     },
     {
-      "description": "divbast-pins comes from divbast/ci at the commit the workflows pin, so a new release of ci can change what it writes. The pull request that moves ci's pins runs it too, so the generated files follow ci in the same pull request rather than failing app-lint's divbast-pins -check after it. Its fileFilters are those of the rules above that run it. It comes after the presets' rules, so for the same update its task replaces any task a preset rule gives it.",
+      "description": "divbast-pins comes from divbast/ci at the commit the workflows pin, so a new release of ci can change what it writes. The pull request that moves ci's pins runs it too, so the generated files follow ci in the same pull request rather than failing app-lint's divbast-pins -check after it. Its fileFilters are those of the rules above that run it. The test module builds on ci's harness from .ci, so a new release of ci can need a newer Go or modules of its own there: go -C test mod tidy, last, writes them to test/go.mod and test/go.sum, which ci's Renovate allows too. It comes after the presets' rules, so for the same update its task replaces any task a preset rule gives it.",
       "matchManagers": ["github-actions"],
       "matchPackageNames": ["divbast/ci"],
       "postUpgradeTasks": {
-        "commands": ["go run ./cmd/divbast-ci-checkout", "go -C .ci run ./cmd/divbast-pins -C .."],
-        "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock", "ty.toml", "ruff.toml", "build/licences.json", "sbom/frozen.json", "python/renovate-bounds.json"],
+        "commands": ["go run ./cmd/divbast-ci-checkout", "go -C .ci run ./cmd/divbast-pins -C ..", "go -C test mod tidy"],
+        "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock", "ty.toml", "ruff.toml", "build/licences.json", "sbom/frozen.json", "python/renovate-bounds.json", "test/go.mod", "test/go.sum"],
         "executionMode": "branch",
         "installTools": { "golang": {}, "python": {}, "uv": {} }
       }

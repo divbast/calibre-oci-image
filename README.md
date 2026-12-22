@@ -1016,6 +1016,10 @@ gh variable set CALIBRE_AUTOMERGE --body disabled
   installs the toolchain.
 - `just build`, `just acceptance` and `just test` build the image and run
   the acceptance suite, under the engine `ENGINE` names.
+- The Go code is two modules. The root module is the image's own code,
+  and needs nothing from divbast/ci, so Renovate updates it in a clone
+  that has no `.ci`. `test` is the acceptance suite, which imports
+  divbast/ci's harness from `.ci`.
 - `just lint` runs every lint gate, ruff and ty over the Python helpers,
   and divbast/ci's `divbast-pins -check`, which needs the network. It
   needs a running Docker daemon too, logged in to dhi.io, for
