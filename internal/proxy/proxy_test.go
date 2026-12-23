@@ -65,6 +65,9 @@ func (b *backend) got() http.Header {
 	return b.last
 }
 
+// Port 1 is never handed out as a free port, so a connection to it is refused.
+var refusing = &url.URL{Scheme: "http", Host: "127.0.0.1:1"}
+
 // do sends one request straight to the handler, as if from peer.
 func do(h http.Handler, peer, method, target string, hdr http.Header) *httptest.ResponseRecorder {
 	r := httptest.NewRequestWithContext(context.Background(), method, target, http.NoBody)
@@ -349,18 +352,20 @@ func TestStartDone(t *testing.T) {
 		w.WriteHeader(http.StatusTeapot)
 		_, _ = io.WriteString(w, "short and stout")
 	}))
+	t.Cleanup(srv.Close)
 	u, _ := url.Parse(srv.URL)
 	var statuses []int
 	var calls int
-	h := New(&Config{Target: u, Hooks: Hooks{Start: func(*http.Request) (func(int), *Refusal, error) {
+	hooks := Hooks{Start: func(*http.Request) (func(int), *Refusal, error) {
 		calls++
 		return func(s int) { statuses = append(statuses, s) }, nil, nil
-	}}})
+	}}
+	h := New(&Config{Target: u, Hooks: hooks})
 	w := do(h, untrustedPeer, "GET", "http://calibre.test/", nil)
 	if w.Body.String() != "short and stout" || len(statuses) != 1 || statuses[0] != http.StatusTeapot {
 		t.Fatalf("body %q, done calls %v", w.Body.String(), statuses)
 	}
-	srv.Close() // now upstream refuses connections
+	h = New(&Config{Target: refusing, Hooks: hooks}) // now upstream refuses connections
 	w = do(h, untrustedPeer, "GET", "http://calibre.test/", nil)
 	if w.Code != 502 || len(statuses) != 2 || statuses[1] != NoAnswer || calls != 2 {
 		t.Fatalf("down upstream: %d, done calls %v", w.Code, statuses)
@@ -431,14 +436,8 @@ func TestStartNoAnswer(t *testing.T) {
 	})
 	t.Run("the app cannot be reached", func(t *testing.T) {
 		t.Parallel()
-		srv := httptest.NewServer(http.NotFoundHandler())
-		u, err := url.Parse(srv.URL)
-		if err != nil {
-			t.Fatal(err)
-		}
-		srv.Close()
 		hooks, statuses := doneStatus()
-		w := do(New(&Config{Target: u, Hooks: hooks}), untrustedPeer, http.MethodPost, "http://calibre.test/admin/book/12", nil)
+		w := do(New(&Config{Target: refusing, Hooks: hooks}), untrustedPeer, http.MethodPost, "http://calibre.test/admin/book/12", nil)
 		if got := gotStatus(t, statuses); w.Code != http.StatusBadGateway || got != NoAnswer {
 			t.Errorf("the client got %d, and Start's function %d; want 502 and NoAnswer (%d)", w.Code, got, NoAnswer)
 		}

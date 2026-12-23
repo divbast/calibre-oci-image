@@ -121,15 +121,10 @@ func TestAnswers(t *testing.T) {
 	})
 	t.Run("ctx ends", func(t *testing.T) {
 		t.Parallel()
-		ln, err := listen(t, "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		addr := ln.Addr().String()
-		_ = ln.Close()
 		ctx, cancel := context.WithTimeout(t.Context(), 5*every)
 		defer cancel()
-		if err := Answers(testClient(), "http://"+addr+"/", every)(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		// Port 1 is never handed out as a free port, so a connection to it is refused
+		if err := Answers(testClient(), "http://127.0.0.1:1/", every)(ctx); !errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("Serves = %v, want ctx's error", err)
 		}
 	})
