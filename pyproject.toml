@@ -91,7 +91,7 @@ build = [
 
 [tool.uv]
 package = false
-environments = ["sys_platform == 'linux' and platform_python_implementation == 'CPython'"]
+environments = ["sys_platform == 'linux' and platform_python_implementation == 'CPython' and (platform_machine == 'x86_64' or platform_machine == 'aarch64')"]
 # The packages python/sources.toml drops: another package requires each,
 # and none is ever imported, so no platform installs it
 override-dependencies = [
