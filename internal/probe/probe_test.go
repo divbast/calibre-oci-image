@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -90,19 +89,9 @@ func calibreWeb(t *testing.T, status int, body string) string {
 
 const loginPage = "<!DOCTYPE html>\n<html><head><title>Calibre-Web | Login</title></head></html>\n"
 
-// closedURL is a URL nothing listens on.
-func closedURL(t *testing.T) string {
-	t.Helper()
-	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	addr := ln.Addr().String()
-	if err := ln.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return "http://" + addr
-}
+// closedURL is a URL nothing listens on. Port 1 is never handed out as a
+// free port, so a connection to it is refused.
+const closedURL = "http://127.0.0.1:1"
 
 // both is the proc of a container whose ports 8080 and 8083 are listened
 // on, on every address.
@@ -305,7 +294,7 @@ func TestHealth(t *testing.T) {
 			name: "calibre-server unreachable",
 			edit: func(t *testing.T, o *Options) {
 				t.Helper()
-				o.ServerBase = closedURL(t)
+				o.ServerBase = closedURL
 			},
 			lines: []string{"calibre-server: "},
 		},
@@ -321,7 +310,7 @@ func TestHealth(t *testing.T) {
 			name: "calibre-web unreachable",
 			edit: func(t *testing.T, o *Options) {
 				t.Helper()
-				o.WebBase = closedURL(t)
+				o.WebBase = closedURL
 			},
 			lines: []string{"calibre-web: "},
 		},

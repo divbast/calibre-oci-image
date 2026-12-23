@@ -255,13 +255,10 @@ func TestObserveBrokenOff(t *testing.T) {
 // the error, and Observe's function gets the 502 and no body.
 func TestFailedNoAnswer(t *testing.T) {
 	t.Parallel()
-	srv := httptest.NewServer(http.NotFoundHandler())
-	u, _ := url.Parse(srv.URL)
-	srv.Close()
 	o := newObserved()
 	var failed []string
 	var mu sync.Mutex
-	h := New(&Config{Target: u, Hooks: observing(o, &failed, &mu)})
+	h := New(&Config{Target: refusing, Hooks: observing(o, &failed, &mu)})
 	w := do(h, untrustedPeer, http.MethodGet, "http://calibre.test/ajax/books", nil)
 	o.wait(t)
 	if w.Code != http.StatusBadGateway || o.status != http.StatusBadGateway || len(o.body) != 0 || o.whole {
