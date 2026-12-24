@@ -28,7 +28,7 @@ date = "20261224000000"
 # request.
 [[stage]]
 name = "toolchain"
-image = "dhi.io/python:3.15.3-debian13-dev@sha256:c0c1dc5b757e6f68a6df60dd0da2d74b2dd295e21621ab075a6f413fa61febcd"
+image = "dhi.io/python:3.15.3-debian13-dev@sha256:83d89f3d6cb217f2d5183c8a759cc7d28248a7433379ff9be9b4891394cc53bf"
 kind = "install"
 packages = [
   "binutils=2.44-3+deb13u0+dhi10",
@@ -73,8 +73,8 @@ packages = [
 # apt-get check allows none unmet.
 [[stage]]
 name = "runtimelibs"
-image = "dhi.io/python:3.15.3-debian13-dev@sha256:c0c1dc5b757e6f68a6df60dd0da2d74b2dd295e21621ab075a6f413fa61febcd"
-status_image = "dhi.io/python:3.15.3-debian13@sha256:af0b72322de119398e4669a555094d7a41ff3e2a362cc7f4a61135ee881e4d3d"
+image = "dhi.io/python:3.15.3-debian13-dev@sha256:83d89f3d6cb217f2d5183c8a759cc7d28248a7433379ff9be9b4891394cc53bf"
+status_image = "dhi.io/python:3.15.3-debian13@sha256:393c812988d0d42812baba8228df37c2b71527039eabe41487e5b6bee83bd624"
 kind = "download"
 packages = [
   "fontconfig-config=2.15.0-2.3+deb13u0+dhi0",
