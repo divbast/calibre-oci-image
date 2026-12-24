@@ -221,7 +221,7 @@
         {"package": "binutils-common=2.44-3+deb13u0+dhi10", "sha256": "d13472a8d490be351efe394ec514c64f62b06dd78efd626a176be051e9cd8a13"},
         {"package": "binutils-x86-64-linux-gnu=2.44-3+deb13u0+dhi10", "sha256": "e073021ea359e0aed8e9d209c83d35775227dddf11fa375e02a289ee0138b051"},
         {"package": "binutils=2.44-3+deb13u0+dhi10", "sha256": "19bae588209cc2dbbb57ddad4ab322eee2e894da2879a664f07547fc325c1786"},
-        {"package": "cargo=1.100.1-3", "sha256": "e38a6a9ceb5da323223524927eefca0b8baa3d6c628ca1ff6304175769aa5359"},
+        {"package": "cargo=1.101.0-0", "sha256": "39f6bff53845a403fcd8bdd853ff82af4568772588311874c9391110fc40475a"},
         {"package": "cpp-14-x86-64-linux-gnu=14.2.0-19+deb13u0+dhi9", "sha256": "c3471609347a90f9bae53e252beebdf39c2e168b03f52e7d7d4ddca7ba360d8f"},
         {"package": "cpp-14=14.2.0-19+deb13u0+dhi9", "sha256": "9cb9663fc8d33a0125697f9bc9ea893bd4361ae552d3f62f55f1b13ce8a2420e"},
         {"package": "cpp-x86-64-linux-gnu=4:14.2.0-1+deb13u0+dhi0", "sha256": "04138b9f9e2e1330e3c6dd802f5d0805e0516dd11122f8d1df152fcbae97abc8"},
@@ -335,7 +335,7 @@
         {"package": "pinentry-curses=1.3.1-2+deb13u0+dhi3", "sha256": "f2bb7a1c69e823d175f887f1d5ded19f463bfdc417c6c9b511cd44449c9dc773"},
         {"package": "pkgconf-bin=1.8.1-4+deb13u0+dhi1", "sha256": "ea64e7c11d0e38f2a7a5c028f527a06ccb92f1debc133aa4cd9e852b41bdf11c"},
         {"package": "pkgconf=1.8.1-4+deb13u0+dhi1", "sha256": "ab3fe6a4a00e0d911c9e2dc43c3e062ab43e53caae17c1f2fe84e97aec471ccc"},
-        {"package": "rustc=1.100.1-3", "sha256": "fbe55ee32cd61adf5e718c61dd373a02faf2cb26fdf945c767784125ea32ca8b"},
+        {"package": "rustc=1.101.0-0", "sha256": "97d98116d9352d3a366d16783543a90ca99fea020afdce0dc1d02d98be4695a7"},
         {"package": "xz-utils=5.8.1-1+deb13u2+dhi0", "sha256": "fc74b312ddbf1b4c5e0dfdb2d46efb3481d1408f9f0fe73bc028fe35704489c7"},
         {"package": "zlib1g-dev=1:1.3.dfsg+really1.3.1-1+deb13u1+dhi0", "sha256": "6d88021d01df3fccd4d0c594e383275a8432d764c6cf695c1206484becb0662e"}
       ],
@@ -343,7 +343,7 @@
         {"package": "binutils-aarch64-linux-gnu=2.44-3+deb13u0+dhi10", "sha256": "bd45ff30039a304bde527ae4a4a61200cd4884d71aeecb194793fea59eebd519"},
         {"package": "binutils-common=2.44-3+deb13u0+dhi10", "sha256": "64fcf456fedc6dff1d809628962d0170fc413e44bde6fc3ccdccca1e77dd0363"},
         {"package": "binutils=2.44-3+deb13u0+dhi10", "sha256": "16e20254ced308fb7925f6446149ba89bdb1e443dee12bce94f70d6c9f11b9af"},
-        {"package": "cargo=1.100.1-3", "sha256": "064ef59323c33db6a4508f5555eaa4560794aa1a6bfd70ad601fc7a6fb932dad"},
+        {"package": "cargo=1.101.0-0", "sha256": "fa2efd82fcb0496fdb77a542978339def1ac69a1c550d0658e6c56ac00a84120"},
         {"package": "cpp-14-aarch64-linux-gnu=14.2.0-19+deb13u0+dhi9", "sha256": "fca69e8b626bbdb301cc284d31eeb9ca549f2f1ee3f778fa9ae7ce6388b20b33"},
         {"package": "cpp-14=14.2.0-19+deb13u0+dhi9", "sha256": "a3077ec15d65357dee584374c68da8bd7aee6d1014d17f90ab1779a28dad0282"},
         {"package": "cpp-aarch64-linux-gnu=4:14.2.0-1+deb13u0+dhi0", "sha256": "51e63b88b845a8cb50686aa59a9fa79bca0506fd804b162d82bd3225efd15e13"},
@@ -456,11 +456,11 @@
         {"package": "pinentry-curses=1.3.1-2+deb13u0+dhi3", "sha256": "c4c2b1db7f913ac4a7a07c23738630b35fd94adfd17f6524e90661adada8181f"},
         {"package": "pkgconf-bin=1.8.1-4+deb13u0+dhi1", "sha256": "413cc7314c183063891eb7c203497e2cd99bde5c59e742be9d531a2197aa37ca"},
         {"package": "pkgconf=1.8.1-4+deb13u0+dhi1", "sha256": "6119a72a67281bd265b24c516ec2ff929625fa8681ef34a1bc00da5485727062"},
-        {"package": "rustc=1.100.1-3", "sha256": "8802e61aa0d50dfcfac8d0f10840a96015a95a73a1f7392ebb8f4fe9e3ddea0c"},
+        {"package": "rustc=1.101.0-0", "sha256": "0c13ce753b08352c124d8e8bfe29f4f19ff50744916b78161ed180ebd8aa35ea"},
         {"package": "xz-utils=5.8.1-1+deb13u2+dhi0", "sha256": "3bc531e5bf6c9884dcaf29916538c71821202fdb12f234eda992cd077719c9db"},
         {"package": "zlib1g-dev=1:1.3.dfsg+really1.3.1-1+deb13u1+dhi0", "sha256": "e63e4f6a6c73fb6727b0d25adc25626bd0c29fac3656361b892b815f329d1940"}
       ],
-      "inputs": "sha256:a6ea5c3a90fe9af1f40dd5573f11a7e4acf9bf1b73486821788915d034e51af8"
+      "inputs": "sha256:ca80742b9ac691282ac193163b185f8023bb0cf70aa7cff0418e2e30a7e27ce2"
     }
   }
 }
