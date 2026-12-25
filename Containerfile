@@ -493,7 +493,7 @@ RUN ./configure --prefix=/opt/imagemagick --disable-static --enable-shared --wit
 # GitHub repository by commit, with the tag checked as ImageMagick's is,
 # its Go modules fetched by go.sum, then built with no network, static,
 # with its version set as upstream's release builds set it.
-FROM dhi.io/golang:1.27.5-debian13-dev@sha256:fa539d1bf5063c6ca08945721ae62bc89f1d385445cc5b26e778a5fded932499 AS kepubify
+FROM dhi.io/golang:1.27.5-debian13-dev@sha256:d6297847c2090ed587eb7f43e24042501d2cd30bf2b246bd4be7abec81d1e709 AS kepubify
 ARG KEPUBIFY_VERSION
 ARG KEPUBIFY_COMMIT
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
@@ -566,7 +566,7 @@ RUN read -r jbig2dec </tmp/jbig2dec.version \
 # Calibre-Web runs. Static, on the standard library. Calibre-Web finds
 # its two Calibre programs in /opt/calibre-bin: ebook-convert is
 # Calibre's, and calibredb is this command.
-FROM dhi.io/golang:1.27.5-debian13-dev@sha256:fa539d1bf5063c6ca08945721ae62bc89f1d385445cc5b26e778a5fded932499 AS probe
+FROM dhi.io/golang:1.27.5-debian13-dev@sha256:d6297847c2090ed587eb7f43e24042501d2cd30bf2b246bd4be7abec81d1e709 AS probe
 ARG CALIBRE_VERSION
 ARG CALIBRE_WEB_COMMIT
 WORKDIR /src
