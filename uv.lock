@@ -956,12 +956,12 @@ wheels = [
 
 [[package]]
 name = "maturin"
-version = "1.17.0"
+version = "1.17.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/dc/fa/f7a63339dad04bee8035a0bdbb9bbf51a5f133ddc8cbcb281ff85b98a24a/maturin-1.17.0.tar.gz", hash = "sha256:6e87a58a05273777d737c76bf2a49af8fb7cfb9520b86f65cefc1791aea01279", size = 533515, upload-time = "2026-12-22T11:11:50.36Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/89/17/39cd6bba018da98310eae72f30312d867c72b2aabe73a11fc6fccb1e6a9a/maturin-1.17.1.tar.gz", hash = "sha256:329324a2607b5d17a45c10642e8df224e0ba1821f55d3aa4f5cc4cd596a64c51", size = 533956, upload-time = "2026-12-25T16:40:29.629Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ae/83/053f3eece3143fa1cea89f237570664875fc57f6d5627f5810bce95856f3/maturin-1.17.0-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.musllinux_1_1_x86_64.whl", hash = "sha256:cb2693312e57dd97d291f8c6bad9527959ae887aeb121432367be487d45c0f07", size = 11519271, upload-time = "2026-12-22T11:11:25.01Z" },
-    { url = "https://files.pythonhosted.org/packages/5d/98/649751ffbda7119e2d756d0a0cffe192372d438395e48de28972f6044e27/maturin-1.17.0-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.musllinux_1_1_aarch64.whl", hash = "sha256:54b649f4dcbf0f4b2ba25bf675ab526eb63a68fc89c787581efea3dfb1f0d19e", size = 10921259, upload-time = "2026-12-22T11:11:27.856Z" },
+    { url = "https://files.pythonhosted.org/packages/17/bb/4b1d6e5ea9ffa3e515204584841b08ee05cbb505503a10d6ecdb871f2ec5/maturin-1.17.1-py3-none-manylinux2010_x86_64.manylinux_2_12_x86_64.musllinux_1_1_x86_64.whl", hash = "sha256:74eaa23a15afa1d59c19f47edddc0717dea240ce64b0db1af039fa55df4232bc", size = 11218830, upload-time = "2026-12-25T16:40:03.909Z" },
+    { url = "https://files.pythonhosted.org/packages/72/23/dc559a5400e50e9cfa33a6b320fe8a441efe182ebcd67f4443a3f0d803bf/maturin-1.17.1-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.musllinux_1_1_aarch64.whl", hash = "sha256:af99870a7276ffb7c6b67a20f176aec7935b157e6c52267663e9524adfdf88ec", size = 10640338, upload-time = "2026-12-25T16:40:06.447Z" },
 ]
 
 [[package]]
