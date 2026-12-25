@@ -185,10 +185,6 @@
       "metadata": "License: LGPL 2.1; Classifiers: OSI Approved :: GNU Lesser General Public License v2 (LGPLv2)",
       "spdx": "LGPL-2.1-only"
     },
-    "pycryptodomex": {
-      "metadata": "License: BSD, Public Domain; Classifiers: OSI Approved :: BSD License, Public Domain",
-      "spdx": "BSD-2-Clause AND LicenseRef-Public-Domain"
-    },
     "pyppmd": {
       "metadata": "License: LGPL-2.1-or-later; Classifiers: ",
       "spdx": "LGPL-2.1-or-later"
