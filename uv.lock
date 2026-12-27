@@ -209,14 +209,14 @@ wheels = [
 
 [[package]]
 name = "cmake"
-version = "4.5.1"
+version = "4.5.2"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/e5/78/d175998011a21c2b22d3f6954a3d629b50605f8e54417c128c2e8b13da23/cmake-4.5.1.tar.gz", hash = "sha256:a6183dc25bcdf2a686caf49e81a7ec2edc92ba408070f1549a3e927a6e8fb5c7", size = 13896200, upload-time = "2026-12-01T04:07:23.768Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/56/c1/4eab26feac6ece42aaa26cc78dff8d81daa714aed4009d31128b60f1db5f/cmake-4.5.2.tar.gz", hash = "sha256:6b4515cbc8b51d587a55470c84b2780c91ea4026bdaf6d60cb9e52af767f7de7", size = 13900980, upload-time = "2026-12-27T13:08:06.839Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/63/6d/7c9298fa4b74dc9a05103deec32507a14c3435842a3f025b3178440069b3/cmake-4.5.1-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:6254189b778313382cc47450733602c4d9865e618a643a675277ac94f62fc300", size = 31248584, upload-time = "2026-12-01T04:06:20.462Z" },
-    { url = "https://files.pythonhosted.org/packages/5c/ca/22ec0453672516eea31f2fc245505b7aef435e5b4b9d76a08b846fafc0c9/cmake-4.5.1-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:05f9049726eea26e73392069898c454035e0e27b81a0b17bbaab92250e38fe08", size = 31224463, upload-time = "2026-12-01T04:06:34.892Z" },
-    { url = "https://files.pythonhosted.org/packages/b6/72/67202f8458c2905c8c3dd0a1b07fa42d350f35f96614b4ef0c2e199eeea5/cmake-4.5.1-py3-none-musllinux_1_2_aarch64.whl", hash = "sha256:01854c444de79634a0d7fc98d70fb6a06a9d42bee316efb09623fe35f2b9fa83", size = 40691822, upload-time = "2026-12-01T04:06:45.718Z" },
-    { url = "https://files.pythonhosted.org/packages/03/a3/cdd8e03fc0393e274607f082d542a1f9811be8b880cab4e3df9313e78e55/cmake-4.5.1-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:fd34cff601237196e9354adec94db05db73cecb4a0edd6d0574b58361e3b75c5", size = 40713736, upload-time = "2026-12-01T04:07:09.78Z" },
+    { url = "https://files.pythonhosted.org/packages/95/0a/097d388b755be8a563693e054e60c5f7f4cecf010f189d7b962ff262679b/cmake-4.5.2-py3-none-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:604b73941c2aea0996cdde82b60aaf010fc2b2af20a576d0ad1c60aa8f0accc2", size = 31252709, upload-time = "2026-12-27T13:07:10.962Z" },
+    { url = "https://files.pythonhosted.org/packages/fe/82/22f487c08968f1d3251f1afbe2dc2261f1bf3f92d99297f664868526a16c/cmake-4.5.2-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:5e0d6b0a0e2a1feef1d9e6d5b902cc50778adffd5f1b0117981a50da08cb01cb", size = 31228275, upload-time = "2026-12-27T13:07:23.193Z" },
+    { url = "https://files.pythonhosted.org/packages/fc/39/0686fa8d5384adf605280d061a45380a4dec37329adaaf9f2170685f12ea/cmake-4.5.2-py3-none-musllinux_1_2_aarch64.whl", hash = "sha256:58f55365c275d5f748795314c9054f996829705afdd7c87a9fb9ec708d5eba47", size = 40701214, upload-time = "2026-12-27T13:07:33.507Z" },
+    { url = "https://files.pythonhosted.org/packages/ae/45/77a2ee73004f3ffd43c0f202c36a3fe2e7ba2867e265e2918d96f08228cd/cmake-4.5.2-py3-none-musllinux_1_2_x86_64.whl", hash = "sha256:7c479c90c70b71c1424aa4b035d492043c170b1255a1599fda35e3fc3c07ad8a", size = 40722271, upload-time = "2026-12-27T13:07:53.939Z" },
 ]
 
 [[package]]
