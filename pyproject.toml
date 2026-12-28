@@ -83,8 +83,8 @@ build = [
     "pybind11>=3.1.0",
     "pycparser>=3.12",
     "scikit-build-core>=0.11",
-    "setuptools>77.0.3",
-    "setuptools-scm[toml]>=6.4.2",
+    "setuptools>=80",
+    "setuptools-scm[toml]>=9",
     "vcs-versioning>=2.5.0",
     "wheel>=0.48.0",
 ]

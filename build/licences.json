@@ -117,10 +117,6 @@
       "metadata": "License: MIT; Classifiers: OSI Approved :: MIT License",
       "spdx": "MIT"
     },
-    "inflate64": {
-      "metadata": "License: LGPL-2.1-or-later; Classifiers: OSI Approved :: GNU Lesser General Public License v2 or later (LGPLv2+)",
-      "spdx": "LGPL-2.1-or-later"
-    },
     "itsdangerous": {
       "metadata": "License: ; Classifiers: OSI Approved :: BSD License",
       "spdx": "BSD-3-Clause"
@@ -191,10 +187,6 @@
     },
     "pysocks": {
       "metadata": "License: BSD; Classifiers: ",
-      "spdx": "BSD-3-Clause"
-    },
-    "python-dotenv": {
-      "metadata": "License: BSD-3-Clause; Classifiers: ",
       "spdx": "BSD-3-Clause"
     },
     "python-ldap": {
