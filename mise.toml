@@ -5,7 +5,7 @@
 "core:go" = "1.27.5"
 "aqua:golangci/golangci-lint" = "2.16.0"
 
-"aqua:hadolint/hadolint" = "2.18.0"
+"aqua:hadolint/hadolint" = "2.19.0"
 "aqua:koalaman/shellcheck" = "0.12.0"
 "aqua:mvdan/sh" = "3.15.0"
 # The Python helpers: ruff formats and lints them, and ty type-checks them
@@ -28,7 +28,7 @@
 # For divbast-scan, in app-check.yml's scan job: grype scans an image
 # whose base says ID=dhi, Docker's own model, which Trivy cannot read
 "aqua:anchore/grype" = "0.124.0"
-"aqua:zizmorcore/zizmor" = "1.33.1"
+"aqua:zizmorcore/zizmor" = "1.34.0"
 # For divbast-verify-images, which app-check.yml's build job runs: it
 # verifies the distroless runtime's signature
 "aqua:sigstore/cosign" = "3.1.7"
