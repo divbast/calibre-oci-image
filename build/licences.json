@@ -309,10 +309,6 @@
       "metadata": "License: BSD 3-Clause OR Apache-2.0; Classifiers: ",
       "spdx": "BSD-3-Clause OR Apache-2.0"
     },
-    "urlobject": {
-      "metadata": "License: ; Classifiers: Public Domain",
-      "spdx": "Unlicense AND MIT"
-    },
     "websocket-client": {
       "metadata": "License: Apache-2.0; Classifiers: ",
       "spdx": "Apache-2.0"

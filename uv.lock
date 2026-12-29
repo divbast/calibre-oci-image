@@ -1875,11 +1875,11 @@ socks = [
 
 [[package]]
 name = "urlobject"
-version = "3.0.0"
+version = "3.1.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/2a/fd/163e6b835b9fabf9c3999f71c5f224daa9d68a38012cccd7ab2a2f861af9/urlobject-3.0.0.tar.gz", hash = "sha256:bfdfe70746d92a039a33e964959bb12cecd9807a434fdb7fef5f38e70a295818", size = 28237, upload-time = "2025-07-11T17:53:22.877Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/50/5d/b8a19a41b094957928845953ad04910783c2dff107171fa592377eab8e81/urlobject-3.1.0.tar.gz", hash = "sha256:f70281623be4377ce581329ab8916f2365818af710cef813f4ebe12e037f7595", size = 34525, upload-time = "2026-12-28T22:10:21.595Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ee/38/18c4bbe751a7357b3f6a33352e3af3305ad78f3e72ab7e3d667de4663ed9/urlobject-3.0.0-py3-none-any.whl", hash = "sha256:fd2465520d0a8c5ed983aa47518a2c5bcde0c276a4fd0eb28b0de5dcefd93b1e", size = 16261, upload-time = "2025-07-11T17:53:21.989Z" },
+    { url = "https://files.pythonhosted.org/packages/00/fb/66d46d54d9447e27e2df7b5c5e0b4b4b44990e7e76a0388042c6e2c200b1/urlobject-3.1.0-py3-none-any.whl", hash = "sha256:3247339425225340e369202bcea8b95afd40a17fe175e2c21c92569942cf7368", size = 16585, upload-time = "2026-12-28T22:10:20.394Z" },
 ]
 
 [[package]]
