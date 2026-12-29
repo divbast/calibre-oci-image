@@ -37,7 +37,7 @@ ARG KEPUBIFY_COMMIT=a6f2d71fdad309384e7df31c043bf7ec3a859e82
 # version is also the Python the uv project is resolved for. CI verifies its
 # signature by Docker before anything is built, as it does every stage's
 # image below.
-ARG RUNTIME_IMAGE=dhi.io/python:3.15.3-debian13@sha256:393c812988d0d42812baba8228df37c2b71527039eabe41487e5b6bee83bd624
+ARG RUNTIME_IMAGE=dhi.io/python:3.15.3-debian13@sha256:f01ffca9619322e988d98cb79584b84ec115e17ec47e9cd9f018a356596a3397
 # The licences of everything the image ships beyond its base: this
 # repository's, Calibre's and the libraries and Python packages its bundle
 # carries, Calibre-Web's, each Python package's, Ghostscript's,
@@ -69,7 +69,7 @@ FROM ${RUNTIME_IMAGE} AS runtime
 # Ghostscript's tarball, gpgv for the bundle's signature, and the headers
 # that ImageMagick, Ghostscript and the Python packages with C code build
 # against. Python's headers come with the image.
-FROM dhi.io/python:3.15.3-debian13-dev@sha256:83d89f3d6cb217f2d5183c8a759cc7d28248a7433379ff9be9b4891394cc53bf AS toolchain
+FROM dhi.io/python:3.15.3-debian13-dev@sha256:7bafdc62bcc24214257f955129a7b866b84d4416d7c2bb16665b642a58bf5ace AS toolchain
 ARG TARGETARCH
 # divbast-ci is the named build context ci's builds pass, which hadolint cannot know
 # hadolint ignore=DL3022
@@ -493,7 +493,7 @@ RUN ./configure --prefix=/opt/imagemagick --disable-static --enable-shared --wit
 # GitHub repository by commit, with the tag checked as ImageMagick's is,
 # its Go modules fetched by go.sum, then built with no network, static,
 # with its version set as upstream's release builds set it.
-FROM dhi.io/golang:1.27.5-debian13-dev@sha256:066653abb779d33fe2910e0e9694c1c55b0964dc4538d075dfe31c6c73f25b9b AS kepubify
+FROM dhi.io/golang:1.27.5-debian13-dev@sha256:749cdb355631e632ae7b5eb1fb884a61351a6eec43528bfd742858c9cda1535d AS kepubify
 ARG KEPUBIFY_VERSION
 ARG KEPUBIFY_COMMIT
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
@@ -566,7 +566,7 @@ RUN read -r jbig2dec </tmp/jbig2dec.version \
 # Calibre-Web runs. Static, on the standard library. Calibre-Web finds
 # its two Calibre programs in /opt/calibre-bin: ebook-convert is
 # Calibre's, and calibredb is this command.
-FROM dhi.io/golang:1.27.5-debian13-dev@sha256:066653abb779d33fe2910e0e9694c1c55b0964dc4538d075dfe31c6c73f25b9b AS probe
+FROM dhi.io/golang:1.27.5-debian13-dev@sha256:749cdb355631e632ae7b5eb1fb884a61351a6eec43528bfd742858c9cda1535d AS probe
 ARG CALIBRE_VERSION
 ARG CALIBRE_WEB_COMMIT
 WORKDIR /src

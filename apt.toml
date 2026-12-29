@@ -15,7 +15,7 @@
 [index]
 url = "https://dhi.io/deb/debian/main"
 suite = "trixie"
-date = "20261228000000"
+date = "20261229000000"
 
 # The tools every build stage uses: SABnzbd's set, with xz for Calibre's
 # bundle and Ghostscript's tarball, gpgv for the bundle's signature, and
@@ -28,7 +28,7 @@ date = "20261228000000"
 # request.
 [[stage]]
 name = "toolchain"
-image = "dhi.io/python:3.15.3-debian13-dev@sha256:83d89f3d6cb217f2d5183c8a759cc7d28248a7433379ff9be9b4891394cc53bf"
+image = "dhi.io/python:3.15.3-debian13-dev@sha256:7bafdc62bcc24214257f955129a7b866b84d4416d7c2bb16665b642a58bf5ace"
 kind = "install"
 packages = [
   "binutils=2.44-3+deb13u0+dhi10",
@@ -54,7 +54,7 @@ packages = [
   "libssl3t64=3.5.10-1~deb13u1+dhi1",
   "libtiff-dev=4.7.0-3+deb13u3+dhi3",
   "libwebp-dev=1.5.0-0.1+deb13u0+dhi0",
-  "libxml2-dev=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi5",
+  "libxml2-dev=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi6",
   "libxslt1-dev=1.1.35-1.2+deb13u3+dhi3",
   "make=4.4.1-2+deb13u0+dhi1",
   "pkgconf=1.8.1-4+deb13u0+dhi1",
@@ -73,8 +73,8 @@ packages = [
 # apt-get check allows none unmet.
 [[stage]]
 name = "runtimelibs"
-image = "dhi.io/python:3.15.3-debian13-dev@sha256:83d89f3d6cb217f2d5183c8a759cc7d28248a7433379ff9be9b4891394cc53bf"
-status_image = "dhi.io/python:3.15.3-debian13@sha256:393c812988d0d42812baba8228df37c2b71527039eabe41487e5b6bee83bd624"
+image = "dhi.io/python:3.15.3-debian13-dev@sha256:7bafdc62bcc24214257f955129a7b866b84d4416d7c2bb16665b642a58bf5ace"
+status_image = "dhi.io/python:3.15.3-debian13@sha256:f01ffca9619322e988d98cb79584b84ec115e17ec47e9cd9f018a356596a3397"
 kind = "download"
 packages = [
   "fontconfig-config=2.15.0-2.3+deb13u0+dhi0",
@@ -152,7 +152,7 @@ packages = [
   "libxfixes3=1:6.0.0-2+deb13u0+dhi1",
   "libxkbcommon0=1.7.0-2+deb13u0+dhi0",
   "libxkbfile1=1:1.1.0-1+deb13u0+dhi1",
-  "libxml2=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi5",
+  "libxml2=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi6",
   "libxrandr2=2:1.5.4-1+deb13u0+dhi0",
   "libxrender1=1:0.9.12-1+deb13u0+dhi2",
   "libxslt1.1=1.1.35-1.2+deb13u3+dhi3",
