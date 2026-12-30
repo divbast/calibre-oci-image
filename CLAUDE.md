@@ -660,7 +660,10 @@ main, and a PR that fails in the queue is marked red until its next commit:
 - divbast/ci's pins in the workflows. That PR runs divbast-pins too, so
   the generated files follow a new divbast-pins in the same PR, and
   `go mod tidy` and `go -C test mod tidy`, so the root module follows
-  ci's `supervise` and the test module ci's harness.
+  ci's `supervise` and the test module ci's harness;
+- the root `go.mod`, today a new Go minor on its `go` line. That PR runs
+  `go run ./cmd/divbast-ci-checkout`, then `go mod tidy`; a major runs
+  neither, and a person makes it.
 
 Renovate proposes no version past `pyproject.toml`'s ranges, which are
 Calibre-Web's own. A PR that moves Calibre, Calibre-Web, Ghostscript,

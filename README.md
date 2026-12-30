@@ -1018,9 +1018,10 @@ gh variable set CALIBRE_AUTOMERGE --body disabled
 - `just build`, `just acceptance` and `just test` build the image and run
   the acceptance suite, under the engine `ENGINE` names.
 - The Go code is two modules. The root module is the image's own code,
-  and imports one package of divbast/ci's, `supervise`, from `.ci`, so it
-  builds only after `just setup`. `test` is the acceptance suite, which
-  imports divbast/ci's harness from `.ci`.
+  whose command, `divbast-calibre`, imports one package of divbast/ci's,
+  `supervise`, from `.ci`, so that command builds only after `just setup`.
+  `test` is the acceptance suite, which imports divbast/ci's harness from
+  `.ci`.
 - `just lint` runs every lint gate, ruff and ty over the Python helpers,
   and divbast/ci's `divbast-pins -check`, which needs the network. It
   needs a running Docker daemon too, logged in to dhi.io, for
