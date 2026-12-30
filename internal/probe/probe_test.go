@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/divbast/calibre-oci-image/internal/supervise"
+	"github.com/divbast/ci/supervise"
 )
 
 // TestDigestResponse is the example RFC 2617 gives in its section 3.5.

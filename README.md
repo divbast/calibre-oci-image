@@ -87,7 +87,8 @@ repository alone.
 - `sbom` writes two SBOMs, which the scan reads: see
   [The scan](#the-scan).
 - `probe` builds `divbast-calibre`, the image's own command and PID 1, a
-  static Go binary on the standard library alone.
+  static Go binary on the standard library and divbast/ci's `supervise`
+  package, which starts the two apps and starts again one that ends.
 - `libcheck` puts the image's files together and checks that each program
   and library in them finds every library it needs. It leaves out, by
   name, 17 files of Calibre's build that need a library neither that
@@ -1017,9 +1018,10 @@ gh variable set CALIBRE_AUTOMERGE --body disabled
 - `just build`, `just acceptance` and `just test` build the image and run
   the acceptance suite, under the engine `ENGINE` names.
 - The Go code is two modules. The root module is the image's own code,
-  and needs nothing from divbast/ci, so Renovate updates it in a clone
-  that has no `.ci`. `test` is the acceptance suite, which imports
-  divbast/ci's harness from `.ci`.
+  whose command, `divbast-calibre`, imports one package of divbast/ci's,
+  `supervise`, from `.ci`, so that command builds only after `just setup`.
+  `test` is the acceptance suite, which imports divbast/ci's harness from
+  `.ci`.
 - `just lint` runs every lint gate, ruff and ty over the Python helpers,
   and divbast/ci's `divbast-pins -check`, which needs the network. It
   needs a running Docker daemon too, logged in to dhi.io, for

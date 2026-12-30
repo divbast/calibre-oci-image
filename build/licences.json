@@ -4,6 +4,7 @@
     "Calibre, by the licences its COPYRIGHT file names": "GPL-3.0-only AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND GPL-2.0-or-later AND ImageMagick AND LGPL-2.1-only AND LGPL-2.1-or-later AND LGPL-3.0-only AND LicenseRef-Public-Domain AND MIT AND OFL-1.1 AND PSF-2.0",
     "Calibre-Web": "GPL-3.0-or-later",
     "Go's standard library, built into divbast-calibre and kepubify": "BSD-3-Clause",
+    "divbast/ci's supervise, built into divbast-calibre": "BSD-2-Clause",
     "kepubify's Go modules: htmlstream, pflag and golang.org/x/text": "MIT AND BSD-3-Clause",
     "Ghostscript's DroidSansFallback font": "Apache-2.0",
     "libev, which gevent compiles in": "BSD-2-Clause OR GPL-2.0-or-later"

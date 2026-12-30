@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/divbast/calibre-oci-image/internal/supervise"
+	"github.com/divbast/ci/supervise"
 )
 
 // The names of the two apps, as serve keys the state file with them and

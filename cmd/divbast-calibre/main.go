@@ -79,7 +79,7 @@ import (
 	"github.com/divbast/calibre-oci-image/internal/probe"
 	"github.com/divbast/calibre-oci-image/internal/proxy"
 	"github.com/divbast/calibre-oci-image/internal/reload"
-	"github.com/divbast/calibre-oci-image/internal/supervise"
+	"github.com/divbast/ci/supervise"
 )
 
 // version is set at build time, with -ldflags "-X main.version=…": the
@@ -97,6 +97,10 @@ const (
 	webAdminVar = "CALIBRE_WEB_ADMIN_PASSWORD"
 )
 
+// passwordVariables are the environment variables that carry the first
+// accounts' passwords. No program serve starts ever gets them.
+var passwordVariables = [...]string{adminVar, adminVar + "_FILE", webAdminVar, webAdminVar + "_FILE"}
+
 // trustedVar lists the sources whose forwarding headers are kept.
 const trustedVar = "TRUSTED_PROXIES"
 
@@ -108,11 +112,19 @@ const (
 	statePath         = "/tmp/divbast-calibre/state.json"
 )
 
-// The image's times.
-var (
-	superviseOptions = supervise.Options{Min: time.Second, Max: time.Minute, ResetAfter: 10 * time.Minute, Grace: 8 * time.Second}
-	reloadOptions    = reload.Options{Window: 10 * time.Second, Quiet: 5 * time.Second, Cap: 10 * time.Minute, RetryAfter: 10 * time.Second, HoldWrites: holdWritesFor}
-)
+// The supervisor's times, its name in the log, and what it keeps from the
+// programs it starts.
+var superviseOptions = supervise.Options{
+	Name:       "divbast-calibre",
+	Min:        time.Second,
+	Max:        time.Minute,
+	ResetAfter: 10 * time.Minute,
+	Grace:      8 * time.Second,
+	Withhold:   passwordVariables[:],
+}
+
+// The reloads' times.
+var reloadOptions = reload.Options{Window: 10 * time.Second, Quiet: 5 * time.Second, Cap: 10 * time.Minute, RetryAfter: 10 * time.Second, HoldWrites: holdWritesFor}
 
 // holdWritesFor is the longest a request that can change the library
 // waits while the other app is still answering one, before it is refused
@@ -907,7 +919,7 @@ func lookup(environ []string) func(string) string {
 func withoutPasswords(environ []string) []string {
 	return slices.DeleteFunc(slices.Clone(environ), func(e string) bool {
 		k, _, _ := strings.Cut(e, "=")
-		return slices.Contains(supervise.PasswordVariables[:], k)
+		return slices.Contains(passwordVariables[:], k)
 	})
 }
 
@@ -923,7 +935,7 @@ func withEnv(run firststart.Runner, base []string) firststart.Runner {
 // environment, which every app it starts inherits.
 func unsetPasswords() error {
 	var err error
-	for _, name := range supervise.PasswordVariables {
+	for _, name := range passwordVariables {
 		err = errors.Join(err, os.Unsetenv(name))
 	}
 	return err
