@@ -142,14 +142,26 @@
       }
     },
     {
-      "description": "divbast-pins comes from divbast/ci at the commit the workflows pin, so a new release of ci can change what it writes. The pull request that moves ci's pins runs it too, so the generated files follow ci in the same pull request rather than failing app-lint's divbast-pins -check after it. Its fileFilters are those of the rules above that run it. The test module builds on ci's harness from .ci, so a new release of ci can need a newer Go or modules of its own there: go -C test mod tidy, last, writes them to test/go.mod and test/go.sum, which ci's Renovate allows too. It comes after the presets' rules, so for the same update its task replaces any task a preset rule gives it.",
+      "description": "divbast-pins comes from divbast/ci at the commit the workflows pin, so a new release of ci can change what it writes. The pull request that moves ci's pins runs it too, so the generated files follow ci in the same pull request rather than failing app-lint's divbast-pins -check after it. Its fileFilters are those of the rules above that run it. The test module builds on ci's harness from .ci, so a new release of ci can need a newer Go or modules of its own there: go -C test mod tidy, last, writes them to test/go.mod and test/go.sum. The root module imports ci's package supervise from .ci too, and its go line can be no older than ci's: go mod tidy, right after the checkout, writes that to go.mod and go.sum. ci's Renovate allows both. It comes after the presets' rules, so for the same update its task replaces any task a preset rule gives it.",
       "matchManagers": ["github-actions"],
       "matchPackageNames": ["divbast/ci"],
       "postUpgradeTasks": {
-        "commands": ["go run ./cmd/divbast-ci-checkout", "go -C .ci run ./cmd/divbast-pins -C ..", "go -C test mod tidy"],
-        "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock", "ty.toml", "ruff.toml", "build/licences.json", "sbom/frozen.json", "python/renovate-bounds.json", "test/go.mod", "test/go.sum"],
+        "commands": ["go run ./cmd/divbast-ci-checkout", "go mod tidy", "go -C .ci run ./cmd/divbast-pins -C ..", "go -C test mod tidy"],
+        "fileFilters": ["Containerfile", "pyproject.toml", "uv.lock", "ty.toml", "ruff.toml", "build/licences.json", "sbom/frozen.json", "python/renovate-bounds.json", "go.mod", "go.sum", "test/go.mod", "test/go.sum"],
         "executionMode": "branch",
         "installTools": { "golang": {}, "python": {}, "uv": {} }
+      }
+    },
+    {
+      "description": "The root module imports divbast/ci's package supervise from .ci, which Renovate's clone lacks. So an update to the root go.mod, today a new Go minor on its go line, runs go run ./cmd/divbast-ci-checkout, which puts divbast/ci at its pinned commit into .ci, then go mod tidy, both of which ci's Renovate allows, and go.mod and go.sum stay as just go-lint wants them. A major is left out: the code still imports the old major's path, so go mod tidy would undo the update, and a person makes it. go.sum is empty, so Renovate runs no go get or go mod tidy of its own, which would fail without .ci; if a module ever fills it, a rule must set skipArtifactsUpdate, as divbast/ci's README says.",
+      "matchManagers": ["gomod"],
+      "matchFileNames": ["go.mod"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "postUpgradeTasks": {
+        "commands": ["go run ./cmd/divbast-ci-checkout", "go mod tidy"],
+        "fileFilters": ["go.mod", "go.sum"],
+        "executionMode": "branch",
+        "installTools": { "golang": {} }
       }
     }
   ]

@@ -24,7 +24,7 @@ import (
 
 	"github.com/divbast/calibre-oci-image/internal/proxy"
 	"github.com/divbast/calibre-oci-image/internal/reload"
-	"github.com/divbast/calibre-oci-image/internal/supervise"
+	"github.com/divbast/ci/supervise"
 )
 
 // noApps is an apps function that must not run.

@@ -563,23 +563,31 @@ RUN read -r jbig2dec </tmp/jbig2dec.version \
 
 # The image's own command, PID 1: it starts both apps, serves both ports,
 # keeps them in step, and is the HEALTHCHECK's probe and the calibredb
-# Calibre-Web runs. Static, on the standard library. Calibre-Web finds
-# its two Calibre programs in /opt/calibre-bin: ebook-convert is
-# Calibre's, and calibredb is this command.
+# Calibre-Web runs. Static, on the standard library and divbast/ci's
+# supervise. Calibre-Web finds its two Calibre programs in
+# /opt/calibre-bin: ebook-convert is Calibre's, and calibredb is this
+# command.
 FROM dhi.io/golang:1.27.5-debian13-dev@sha256:6d6c36cd73b3d39f751174fc4bb75884085d6c69ab8d2f07be4ec571baa4c3eb AS probe
 ARG CALIBRE_VERSION
 ARG CALIBRE_WEB_COMMIT
 WORKDIR /src
-# The root module needs nothing from divbast/ci: the acceptance suite,
-# which does, is the test module's, which the build never reads
+# The root module takes one package from divbast/ci, supervise, which
+# starts and reaps PID 1's children: go.mod replaces divbast/ci with .ci,
+# so the build needs ci's go.mod and that package there, and nothing else
+# of ci. The acceptance suite is the test module's, which the build never
+# reads
 COPY go.mod ./
+# divbast-ci is the named build context ci's builds pass, which hadolint cannot know
+# hadolint ignore=DL3022
+COPY --from=divbast-ci go.mod .ci/go.mod
+# hadolint ignore=DL3022
+COPY --from=divbast-ci supervise/ .ci/supervise/
 COPY cmd/divbast-calibre/ cmd/divbast-calibre/
 COPY internal/calibredb/ internal/calibredb/
 COPY internal/firststart/ internal/firststart/
 COPY internal/probe/ internal/probe/
 COPY internal/proxy/ internal/proxy/
 COPY internal/reload/ internal/reload/
-COPY internal/supervise/ internal/supervise/
 RUN CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local \
     go build -trimpath -ldflags "-s -w -X main.version=${CALIBRE_VERSION} -X main.cwCommit=${CALIBRE_WEB_COMMIT}" \
     -o /out/divbast-calibre ./cmd/divbast-calibre \

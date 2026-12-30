@@ -659,7 +659,8 @@ main, and a PR that fails in the queue is marked red until its next commit:
   checks;
 - divbast/ci's pins in the workflows. That PR runs divbast-pins too, so
   the generated files follow a new divbast-pins in the same PR, and
-  `go -C test mod tidy`, so the test module follows ci's harness.
+  `go mod tidy` and `go -C test mod tidy`, so the root module follows
+  ci's `supervise` and the test module ci's harness.
 
 Renovate proposes no version past `pyproject.toml`'s ranges, which are
 Calibre-Web's own. A PR that moves Calibre, Calibre-Web, Ghostscript,
@@ -714,21 +715,26 @@ with uv's message.
 - All linter gates are enforced as errors. Any suppression needs a
   justification beside it
 - **Two Go modules.** The root module is the image's own code,
-  `cmd/divbast-ci-checkout` and `python/pipcheck_test.go`, and **never
-  imports divbast/ci**, so Renovate, whose clone has no `.ci`, can update
-  it. `test/go.mod` is the acceptance suite's: it replaces divbast/ci with
-  `../.ci`. Code that imports divbast/ci goes under `test/`.
-  `renovate.json` lists `test/go.mod` in `ignorePaths` (the presets' list
-  restated), and after each move of ci's pin runs
-  `go run ./cmd/divbast-ci-checkout`, then `go -C test mod tidy`. ci's
-  `go-lint`, `go-test` and `acceptance` cover both modules
+  `cmd/divbast-ci-checkout` and `python/pipcheck_test.go`. It imports
+  **one package of divbast/ci's, `supervise`**, and replaces divbast/ci
+  with `./.ci`; the Containerfile copies ci's `go.mod` and `supervise/`
+  there, and nothing else of ci, so any other package of ci's fails the
+  build. `cmd/divbast-ci-checkout` **never imports divbast/ci**: Renovate,
+  whose clone has no `.ci`, runs it to get one. `test/go.mod` is the
+  acceptance suite's: it replaces divbast/ci with `../.ci`. All other code
+  that imports divbast/ci goes under `test/`. `renovate.json` lists
+  `test/go.mod` in `ignorePaths` (the presets' list restated), and after
+  each move of ci's pin runs `go run ./cmd/divbast-ci-checkout`, then
+  `go mod tidy` and, last, `go -C test mod tidy`. ci's `go-lint`,
+  `go-test` and `acceptance` cover both modules
 - **The acceptance suite is Go, on divbast/ci's harness**: every
   container runs under the contract's confinement, with `/tmp` at 2 GiB,
   and with both passwords given as `_FILE`s, as test passwords that meet
   Calibre-Web's rules
 - **Go is modern and idiomatic, on the standard library alone**, under
   ci's `go/golangci.yml`; the image's own command imports nothing but
-  the standard library. The two first-start
+  the standard library and ci's `supervise`, which itself imports nothing
+  else. The two first-start
   helpers are Python, run by Calibre's and Calibre-Web's own
   interpreters, under ruff and ty, as are the build's: `sbom/sboms.py`,
   `build/licences_local.py`, `imagemagick/check_policy.py` and

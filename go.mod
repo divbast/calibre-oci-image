@@ -4,3 +4,9 @@
 module github.com/divbast/calibre-oci-image
 
 go 1.27.4
+
+require github.com/divbast/ci v0.0.0-00010101000000-000000000000
+
+// The supervisor, ci's package supervise, from the checkout of divbast/ci
+// that just setup makes at the commit the workflows pin
+replace github.com/divbast/ci => ./.ci
