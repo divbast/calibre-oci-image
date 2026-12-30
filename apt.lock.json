@@ -226,7 +226,7 @@
         {"package": "cpp-14=14.2.0-19+deb13u0+dhi9", "sha256": "9cb9663fc8d33a0125697f9bc9ea893bd4361ae552d3f62f55f1b13ce8a2420e"},
         {"package": "cpp-x86-64-linux-gnu=4:14.2.0-1+deb13u0+dhi0", "sha256": "04138b9f9e2e1330e3c6dd802f5d0805e0516dd11122f8d1df152fcbae97abc8"},
         {"package": "cpp=4:14.2.0-1+deb13u0+dhi0", "sha256": "e3380eb926927da0e41eef7f8bff56f439ccc436c17b3525d0819f4eedc8e9c6"},
-        {"package": "curl=8.14.1-2+deb13u7+dhi6", "sha256": "dcd561394201b76a9e00a7abb96b8cbb6e549c7f209723532cbfd64beb0c69c8"},
+        {"package": "curl=8.14.1-2+deb13u7+dhi7", "sha256": "87fa337891fa03ea34cfbd3977dc2c57c00781d52f0d036dc3806c99004bc8a0"},
         {"package": "g++-14-x86-64-linux-gnu=14.2.0-19+deb13u0+dhi9", "sha256": "190b994995eee2dacf72d5ffbcd47f22d22c15dcb7cb6d55bfe08061ba5bfb8f"},
         {"package": "g++-14=14.2.0-19+deb13u0+dhi9", "sha256": "63adfff1ccee69c1bbb5fd6518cd4f55d165eae2e816b5452ffcdc1e9c514f28"},
         {"package": "g++-x86-64-linux-gnu=4:14.2.0-1+deb13u0+dhi0", "sha256": "ea055e667314e43261788411af69a19023eb040cd708b778b6647da39b0e6cce"},
@@ -253,7 +253,7 @@
         {"package": "libcom-err2=1.47.2-3+deb13u0+dhi1", "sha256": "a67bb1ff02d5a1d98d5968953dd1a52fe27caa2a1f6eb8f44833ff01c010b217"},
         {"package": "libctf-nobfd0=2.44-3+deb13u0+dhi11", "sha256": "804ce90095b34a2eb8a9d3dec6c354e8a993b03359c0b7e8d1ebb04dfb1e3232"},
         {"package": "libctf0=2.44-3+deb13u0+dhi11", "sha256": "60d95d0c755a657f3be56e30b6e2860ab25159bf6cfc8bfd68be480f05baf939"},
-        {"package": "libcurl4t64=8.14.1-2+deb13u7+dhi6", "sha256": "09090416c6c370d2f7f44fa1621860240f50231f44ad262171e13cd43dee2492"},
+        {"package": "libcurl4t64=8.14.1-2+deb13u7+dhi7", "sha256": "2feb58eaa7457febaaa53c6e1f19a5ecacf2954cc7f75eb5a404541b01528b09"},
         {"package": "libdeflate-dev=1.23-2+deb13u0+dhi0", "sha256": "ff2a0dcb336130344c4486bc9a69e60311af16c0833c2508e2d65a6126e20b4b"},
         {"package": "libdeflate0=1.23-2+deb13u0+dhi0", "sha256": "6b27890093593befd65e12bf433097ba11d8db9df30c58b18fac87da4e781898"},
         {"package": "liberror-perl=0.17030-1+deb13u0+dhi2", "sha256": "e473a92ff161d64a63a295999673c415333bdc18fb87410ad34017f7597c9731"},
@@ -348,7 +348,7 @@
         {"package": "cpp-14=14.2.0-19+deb13u0+dhi9", "sha256": "a3077ec15d65357dee584374c68da8bd7aee6d1014d17f90ab1779a28dad0282"},
         {"package": "cpp-aarch64-linux-gnu=4:14.2.0-1+deb13u0+dhi0", "sha256": "51e63b88b845a8cb50686aa59a9fa79bca0506fd804b162d82bd3225efd15e13"},
         {"package": "cpp=4:14.2.0-1+deb13u0+dhi0", "sha256": "88febf5fe688a7b1d11064c15067eaea1681bb901c6a78194ebf783c1c0d4e88"},
-        {"package": "curl=8.14.1-2+deb13u7+dhi6", "sha256": "5134ea4b2c108ffe26297a2f9d59fa8143f5d4f39a107bf3dce588ddaf384aba"},
+        {"package": "curl=8.14.1-2+deb13u7+dhi7", "sha256": "2566791d8bdbae16e49e38fe7f686ad92e080e0bfd993dc8daf2d9c0c1de472f"},
         {"package": "g++-14-aarch64-linux-gnu=14.2.0-19+deb13u0+dhi9", "sha256": "10fbb5189e75469d3db5182139cc8169c486301e79977214060115a47c32b7c0"},
         {"package": "g++-14=14.2.0-19+deb13u0+dhi9", "sha256": "9532e9528751feff6d32001e20cdf7a17645d72b7a8875c2e59856e29eca799c"},
         {"package": "g++-aarch64-linux-gnu=4:14.2.0-1+deb13u0+dhi0", "sha256": "f996409b1bfdd8955a728e6588d15707e71f0d7d5cd75314db65d41ccb4ea0de"},
@@ -375,7 +375,7 @@
         {"package": "libcom-err2=1.47.2-3+deb13u0+dhi1", "sha256": "5c3fb48937951489790a54e0041da70fabd890fdfc0da97839c0b1314ce4a42b"},
         {"package": "libctf-nobfd0=2.44-3+deb13u0+dhi11", "sha256": "685c1187a16da96ad4538502ef51869f14c851b1c456a8c91a352db86da1754b"},
         {"package": "libctf0=2.44-3+deb13u0+dhi11", "sha256": "337c6a758b0f8418b8cf991dd9f569ce77d5ed1ee1759e83966d84ab2e850b53"},
-        {"package": "libcurl4t64=8.14.1-2+deb13u7+dhi6", "sha256": "4ed5a8b93f67398c6baee0486e5bf3c4572a292f2a66fead6518f9d0f9087f48"},
+        {"package": "libcurl4t64=8.14.1-2+deb13u7+dhi7", "sha256": "77fe7301389f313c33f08bf456b41f06a48057e3353ca66e2cd73d4c82932dd8"},
         {"package": "libdeflate-dev=1.23-2+deb13u0+dhi0", "sha256": "ede1889bfcd8eb683c0daf61eb8e533fd3479b822d0c3ed611c7ac4fa662352e"},
         {"package": "libdeflate0=1.23-2+deb13u0+dhi0", "sha256": "082ded6376a7d886f43530bfcfb060e6062c53f5ad4a25dbf592aef3b2de1ad4"},
         {"package": "liberror-perl=0.17030-1+deb13u0+dhi2", "sha256": "e473a92ff161d64a63a295999673c415333bdc18fb87410ad34017f7597c9731"},
@@ -460,7 +460,7 @@
         {"package": "xz-utils=5.8.1-1+deb13u2+dhi0", "sha256": "3bc531e5bf6c9884dcaf29916538c71821202fdb12f234eda992cd077719c9db"},
         {"package": "zlib1g-dev=1:1.3.dfsg+really1.3.1-1+deb13u1+dhi0", "sha256": "e63e4f6a6c73fb6727b0d25adc25626bd0c29fac3656361b892b815f329d1940"}
       ],
-      "inputs": "sha256:1b03848e586bc4b0a8c8c88b519ccbcbaa52c59e53dd6bb03437c26f7dd5dd28"
+      "inputs": "sha256:4070c5d7d689738b6ba1b6dab44115b7223de7ea48037d7d347c7445dedffe36"
     }
   }
 }
