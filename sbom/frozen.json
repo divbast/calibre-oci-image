@@ -1,11 +1,9 @@
 {
-  "apify-fingerprint-datapoints": "Apache-2.0",
   "apsw": "any-OSI",
   "beautifulsoup4": "MIT",
   "brotli": "MIT",
   "browserforge": "Apache-2.0",
   "chardet": "0BSD",
-  "click": "BSD-3-Clause",
   "deprecated": "MIT",
   "dnspython": "ISC",
   "feedparser": "BSD-2-Clause",

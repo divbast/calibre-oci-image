@@ -324,10 +324,6 @@
     }
   },
   "frozen": {
-    "apify-fingerprint-datapoints": {
-      "metadata": "License: Apache License; Classifiers: OSI Approved :: Apache Software License",
-      "spdx": "Apache-2.0"
-    },
     "apsw": {
       "metadata": "License: any-OSI; Classifiers: ",
       "spdx": "any-OSI"
@@ -339,10 +335,6 @@
     "brotli": {
       "metadata": "License: MIT; Classifiers: ",
       "spdx": "MIT"
-    },
-    "browserforge": {
-      "metadata": "License: Apache-2.0; Classifiers: OSI Approved :: Apache Software License",
-      "spdx": "Apache-2.0"
     },
     "feedparser": {
       "metadata": "License: BSD-2-Clause; Classifiers: ",
