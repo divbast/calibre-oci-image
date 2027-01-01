@@ -69,7 +69,7 @@ FROM ${RUNTIME_IMAGE} AS runtime
 # Ghostscript's tarball, gpgv for the bundle's signature, and the headers
 # that ImageMagick, Ghostscript and the Python packages with C code build
 # against. Python's headers come with the image.
-FROM dhi.io/python:3.15.3-debian13-dev@sha256:7de97033c82e206e3fade055150ca6b081d12efe21f2725bdbd7918c76611944 AS toolchain
+FROM dhi.io/python:3.15.3-debian13-dev@sha256:255ca2822ef35c0d06719b5ea18e6c9d18801eb540a6630886c58eccd5ebb42f AS toolchain
 ARG TARGETARCH
 # divbast-ci is the named build context ci's builds pass, which hadolint cannot know
 # hadolint ignore=DL3022
@@ -493,7 +493,7 @@ RUN ./configure --prefix=/opt/imagemagick --disable-static --enable-shared --wit
 # GitHub repository by commit, with the tag checked as ImageMagick's is,
 # its Go modules fetched by go.sum, then built with no network, static,
 # with its version set as upstream's release builds set it.
-FROM dhi.io/golang:1.27.5-debian13-dev@sha256:0086fc9b82bbd5bc909684fbda23dbdbd7240afbd31ad81a64f6ed8d325968ed AS kepubify
+FROM dhi.io/golang:1.27.5-debian13-dev@sha256:fd55930bc912d95b622025d9b92fd194423fd4dcd41fe19c76cf23d1b8510313 AS kepubify
 ARG KEPUBIFY_VERSION
 ARG KEPUBIFY_COMMIT
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
@@ -567,7 +567,7 @@ RUN read -r jbig2dec </tmp/jbig2dec.version \
 # supervise. Calibre-Web finds its two Calibre programs in
 # /opt/calibre-bin: ebook-convert is Calibre's, and calibredb is this
 # command.
-FROM dhi.io/golang:1.27.5-debian13-dev@sha256:0086fc9b82bbd5bc909684fbda23dbdbd7240afbd31ad81a64f6ed8d325968ed AS probe
+FROM dhi.io/golang:1.27.5-debian13-dev@sha256:fd55930bc912d95b622025d9b92fd194423fd4dcd41fe19c76cf23d1b8510313 AS probe
 ARG CALIBRE_VERSION
 ARG CALIBRE_WEB_COMMIT
 WORKDIR /src
